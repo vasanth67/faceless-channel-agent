@@ -116,6 +116,12 @@ def posted_platforms(topic_id: int) -> set[str]:
         return {r["platform"] for r in c.execute("SELECT platform FROM posts WHERE topic_id = ?", (topic_id,))}
 
 
+def posts_for(topic_id: int) -> list[dict]:
+    with db() as c:
+        return [dict(r) for r in c.execute(
+            "SELECT platform, url, posted_at FROM posts WHERE topic_id = ?", (topic_id,))]
+
+
 def get_kv(k: str, default: str | None = None) -> str | None:
     with db() as c:
         r = c.execute("SELECT v FROM kv WHERE k = ?", (k,)).fetchone()

@@ -5,6 +5,7 @@ sequence. This avoids needing an FFmpeg build with libass/drawtext."""
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import asdict, dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -31,15 +32,17 @@ class Word:
     end: float
 
 
-@lru_cache(maxsize=1)
-def _whisper():
+@lru_cache(maxsize=2)
+def _whisper(name: str):
     from faster_whisper import WhisperModel
 
-    return WhisperModel(settings.whisper_model, device="cpu", compute_type="int8")
+    return WhisperModel(name, device="cpu", compute_type="int8")
 
 
 def transcribe_words(wav: Path, script_hint: str = "") -> list[dict]:
-    segments, _ = _whisper().transcribe(
+    # read at call time so the offline demo can use the small, already-cached model
+    model = os.getenv("WHISPER_MODEL") or settings.whisper_model
+    segments, _ = _whisper(model).transcribe(
         str(wav), word_timestamps=True, language=settings.language,
         initial_prompt=script_hint[:800] or None,  # helps spelling of names/terms
     )

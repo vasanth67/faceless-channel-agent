@@ -87,6 +87,7 @@ Runs offline, without API keys:
 - **Instagram / Facebook publishers:** a fake Graph API checks the exact call sequence
   (container → upload → poll status → publish), upload headers, error messages, and the
   one-time token setup.
+- **Web API:** plan → approve a subset → calendar over HTTP, input validation, one-job-at-a-time lock.
 - **Rendering:** `python -m agent.cli demo` renders a real video end to end with the macOS voice
   and placeholder visuals.
 
@@ -95,6 +96,7 @@ Runs offline, without API keys:
 | Path | What it does |
 |---|---|
 | `agent/planning_graph.py` | Weekly LangGraph: trends → plan → `interrupt()` for approval → save |
+| `agent/web/` | Local web dashboard (FastAPI + one HTML page) |
 | `agent/telegram_bot.py` | Approval bot (long polling, only obeys your chat id) |
 | `agent/trends.py` | YouTube trending, Google Trends RSS, Reddit top posts (all free) |
 | `agent/production_graph.py` | Daily LangGraph: script → TTS → captions → visuals → render → publish. Resumes from the failed step |
@@ -123,6 +125,18 @@ python -m agent.cli demo --format long   # horizontal → youtube
 ```
 
 Output lands in `data/work/topic_<id>/out/`.
+
+### Web dashboard
+
+```bash
+python -m agent.cli web        # then open http://127.0.0.1:8080
+```
+
+One page that drives the whole agent: generate the weekly plan, tick the topics to keep,
+approve / request changes / reject, produce any approved topic, and play every platform
+version side by side (phone frames for 9:16, wide frame for 16:9). A live activity log shows
+each pipeline step. Long steps run in the background, one at a time. The **Render demo**
+button works with no LLM or API keys.
 
 ### Real voice (StyleTTS2)
 

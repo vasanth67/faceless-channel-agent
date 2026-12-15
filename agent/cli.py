@@ -92,35 +92,22 @@ def cmd_meta_setup(args):
 
 def cmd_demo(args):
     """Render a full test video offline: macOS voice, placeholder visuals, fixed script."""
-    import os
+    from agent.demo import run_demo
 
-    os.environ["TTS_PROVIDER"] = "say"
-    from agent.production_graph import VideoScript, produce
-
-    ids = store.save_week("DEMO", "science facts", [{
-        "publish_on": date.today().isoformat(), "title": "Why octopuses have three hearts",
-        "hook": "Octopuses have three hearts, and one of them stops when they swim.",
-        "angle": "Biology explained simply", "format": args.format, "keywords": ["octopus", "ocean"],
-    }])
-    demo = VideoScript(
-        title="Why octopuses have three hearts",
-        description="A quick look at the strange circulatory system of the octopus.",
-        tags=["octopus", "ocean", "science", "animals"],
-        scenes=[
-            {"narration": "Octopuses have three hearts, and one of them stops when they swim.", "footage_query": "octopus"},
-            {"narration": "Two small hearts pump blood through the gills to pick up oxygen.", "footage_query": "ocean reef"},
-            {"narration": "The third heart sends that blood around the rest of the body.", "footage_query": "deep sea"},
-            {"narration": "Their blood is blue, because it uses copper instead of iron.", "footage_query": "blue water"},
-            {"narration": "Follow for more strange facts about the ocean.", "footage_query": "ocean waves"},
-        ],
-    )
-    state = produce(store.get_topic(ids[0]), publish=False, script_writer=lambda topic: demo)
-    for platform, path in state["outputs"].items():
+    for platform, path in run_demo(args.format)["outputs"].items():
         print(f"{platform:16s} {path}")
+
+
+def cmd_web(args):
+    import uvicorn
+
+    print(f"Dashboard: http://127.0.0.1:{args.port}")
+    uvicorn.run("agent.web.server:app", host="127.0.0.1", port=args.port, log_level="warning")
 
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     p = argparse.ArgumentParser(prog="agent")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -152,6 +139,10 @@ def main():
     d = sub.add_parser("demo", help="render a test video offline (no API keys needed)")
     d.add_argument("--format", choices=["short", "long"], default="short")
     d.set_defaults(fn=cmd_demo)
+
+    w = sub.add_parser("web", help="open the web dashboard")
+    w.add_argument("--port", type=int, default=8080)
+    w.set_defaults(fn=cmd_web)
 
     args = p.parse_args()
     args.fn(args)

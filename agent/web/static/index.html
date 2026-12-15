@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Faceless Channel Agent</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f1f3f6; --border: #e3e6eb;
+    --text: #15181d; --muted: #5d6573; --faint: #8b93a1;
+    --accent: #4f46e5; --accent-soft: #eef0ff; --accent-text: #ffffff;
+    --ok: #0f8a5f; --ok-soft: #e6f6ef; --warn: #a16207; --warn-soft: #fdf4e3;
+    --err: #c2352b; --err-soft: #fdecea; --hl: #ffd600;
+    --radius: 12px; --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1014; --surface: #161920; --surface-2: #1d212a; --border: #2a2f3a;
+      --text: #e9ecf1; --muted: #a2aab8; --faint: #737b89;
+      --accent: #8b85ff; --accent-soft: #24234a; --accent-text: #0e1014;
+      --ok: #4fd1a0; --ok-soft: #10291f; --warn: #f2c25b; --warn-soft: #2e2512;
+      --err: #ff7b70; --err-soft: #331614; --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+  header { padding: 20px 28px 8px; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+  h1 small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+  h2 { font-size: 15px; margin: 0; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); white-space: nowrap; }
+  .pill b { color: var(--text); font-weight: 600; }
+  .pill.on::before, .pill.off::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+  .pill.on::before { background: var(--ok); } .pill.off::before { background: var(--faint); }
+
+  .pipeline { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; padding: 12px 28px 4px; }
+  .stage { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: var(--muted); position: relative; }
+  .stage b { display: block; color: var(--text); font-size: 13px; }
+  .stage .n { font-family: var(--mono); color: var(--faint); }
+  .stage.active { border-color: var(--accent); background: var(--accent-soft); }
+  .stage.active .n { color: var(--accent); }
+  .stage.active::after { content: ""; position: absolute; right: 10px; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+
+  main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 16px; padding: 12px 28px 32px; }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card > .hd { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .card > .bd { padding: 16px; }
+  .muted { color: var(--muted); } .faint { color: var(--faint); }
+  .empty { text-align: center; padding: 28px 16px; color: var(--muted); }
+  .empty p { margin: 0 0 14px; }
+
+  button { font: inherit; font-weight: 600; font-size: 13px; border-radius: 8px; padding: 7px 14px; cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+  button:hover:not(:disabled) { background: var(--surface-2); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
+  button.danger { color: var(--err); }
+  button.small { padding: 4px 10px; font-size: 12px; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  select, textarea { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+  textarea { width: 100%; resize: vertical; min-height: 64px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  .niche { background: var(--accent-soft); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+  .niche .label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); font-weight: 700; }
+  .niche .name { font-size: 17px; font-weight: 700; margin: 2px 0 4px; }
+  .topics { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .topic { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
+  .topic.off { opacity: .45; }
+  .topic input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); }
+  .topic .t { font-weight: 600; }
+  .topic dl { margin: 6px 0 0; display: grid; grid-template-columns: 54px 1fr; gap: 2px 8px; font-size: 13px; }
+  .topic dt { color: var(--faint); } .topic dd { margin: 0; color: var(--muted); }
+  .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); vertical-align: 1px; margin-right: 6px; }
+  .badge.short { background: var(--accent-soft); color: var(--accent); }
+  .st-approved { background: var(--warn-soft); color: var(--warn); }
+  .st-produced { background: var(--ok-soft); color: var(--ok); }
+  .st-published { background: var(--ok); color: var(--surface); }
+  .st-failed { background: var(--err-soft); color: var(--err); }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); font-weight: 600; padding: 0 8px 8px; }
+  td { padding: 9px 8px; border-top: 1px solid var(--border); vertical-align: middle; }
+  td.date { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
+  tr.sel td { background: var(--accent-soft); }
+  td .err { color: var(--err); font-size: 12px; }
+
+  .videos { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end; }
+  .vid { display: flex; flex-direction: column; gap: 6px; }
+  .vid .frame { background: #000; border-radius: 14px; overflow: hidden; border: 1px solid var(--border); }
+  .vid.portrait .frame { width: 200px; aspect-ratio: 9/16; border: 6px solid #1b1d22; border-radius: 22px; }
+  .vid.landscape .frame { width: 380px; max-width: 100%; aspect-ratio: 16/9; }
+  .vid.square .frame { width: 260px; aspect-ratio: 4/5; }
+  .vid video { width: 100%; height: 100%; display: block; object-fit: contain; }
+  .vid .cap b { display: block; font-size: 13px; }
+  .vid .cap span { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+  .vid .cap a { font-size: 12px; color: var(--accent); }
+
+  .job { padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .job.running { background: var(--accent-soft); } .job.done { background: var(--ok-soft); } .job.error { background: var(--err-soft); color: var(--err); }
+  .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .log { font-family: var(--mono); font-size: 11.5px; line-height: 1.55; height: 340px; overflow-y: auto; padding: 10px 14px; background: var(--surface-2); border-radius: 0 0 var(--radius) var(--radius); }
+  .log div { white-space: pre-wrap; word-break: break-word; }
+  .log .t { color: var(--faint); } .log .src { color: var(--accent); }
+  .log .WARNING { color: var(--warn); } .log .ERROR { color: var(--err); }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 13px; }
+  .kv dt { color: var(--faint); } .kv dd { margin: 0; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 9px 16px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+  .toast.show { opacity: 1; }
+
+  @media (max-width: 960px) {
+    main { grid-template-columns: 1fr; }
+    .pipeline { grid-template-columns: repeat(3, 1fr); }
+  }
+  @media (max-width: 560px) {
+    header, .pipeline, main { padding-left: 16px; padding-right: 16px; }
+    .pipeline { grid-template-columns: repeat(2, 1fr); }
+    .vid.portrait .frame { width: 150px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Faceless Channel Agent<small>AI picks the niche and trending topics · you approve weekly · videos auto-resized for every platform</small></h1>
+  <div class="pills" id="pills"></div>
+</header>
+
+<section class="pipeline" id="pipeline"></section>
+
+<main>
+  <div class="col">
+    <section class="card">
+      <div class="hd"><h2>Weekly plan</h2><span class="faint" id="planMeta"></span></div>
+      <div class="bd" id="plan"></div>
+    </section>
+
+    <section class="card">
+      <div class="hd"><h2 id="videosTitle">Videos</h2><span class="faint" id="videosMeta"></span></div>
+      <div class="bd" id="videos"></div>
+    </section>
+
+    <section class="card">
+      <div class="hd"><h2>Content calendar</h2><span class="faint" id="calMeta"></span></div>
+      <div class="bd" id="calendar"></div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <div class="hd"><h2>Activity</h2></div>
+      <div id="job"></div>
+      <div class="log" id="log"></div>
+    </section>
+
+    <section class="card">
+      <div class="hd"><h2>Offline demo</h2></div>
+      <div class="bd">
+        <p class="muted" style="margin-top:0">Renders a real video end to end with no LLM or API keys: macOS voice, fixed script, word-timed captions, then every platform size.</p>
+        <div class="row">
+          <select id="demoFormat"><option value="short">Short · 9:16</option><option value="long">Long · 16:9</option></select>
+          <button id="demoBtn" onclick="act('/api/demo', {format: el('demoFormat').value})">Render demo</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="hd"><h2>Setup</h2></div>
+      <div class="bd"><dl class="kv" id="setup"></dl></div>
+    </section>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const el = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const NAMES = {youtube_shorts: "YouTube Shorts", youtube: "YouTube", instagram_reels: "Instagram Reels",
+               facebook_reels: "Facebook Reels", instagram_feed: "Instagram Feed", x: "X"};
+const STAGES = [["research","Research","trends"],["plan","AI plan","niche + topics"],["approve","Approval","you decide"],
+                ["produce","Produce","script · voice · captions"],["resize","Resize","per platform"],["publish","Publish","YT · IG · FB"]];
+
+let S = null, since = 0, selected = null, keep = new Set(), planKey = "", videosKey = "", busy = false;
+
+function toast(msg) { const t = el("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 3500); }
+
+async function act(url, body) {
+  const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+  if (!r.ok) { const e = await r.json().catch(() => ({})); toast(e.detail || `Error ${r.status}`); return; }
+  toast("Started"); refresh();
+}
+
+function decide(action) {
+  const p = S.pending; if (!p) return;
+  const body = {thread_id: p.thread_id, action};
+  if (action === "approve") {
+    const n = p.proposal.topics.length;
+    if (keep.size === 0) return toast("Select at least one topic");
+    if (keep.size < n) body.keep = [...keep].sort((a, b) => a - b);
+  }
+  if (action === "revise") body.feedback = el("feedback").value;
+  if (action === "reject" && !confirm("Reject this week's plan? No videos will be made.")) return;
+  act("/api/approve", body);
+}
+
+function stageFor(s) {
+  const j = s.job && s.job.status === "running" ? s.job.kind : null;
+  if (j === "plan") return ["research", "plan"];
+  if (j === "approve") return ["plan"];
+  if (j === "produce" || j === "demo") return ["produce", "resize"];
+  if (s.pending) return ["approve"];
+  return [];
+}
+
+function renderHeader(s) {
+  const c = s.config;
+  const pill = (on, label, val) => `<span class="pill ${on === null ? "" : on ? "on" : "off"}">${esc(label)}${val ? ` <b>${esc(val)}</b>` : ""}</span>`;
+  el("pills").innerHTML = pill(null, "LLM", c.llm) + pill(null, "Voice", c.voice) + pill(c.telegram, "Telegram") +
+    pill(c.pexels, "Pexels") + pill(c.youtube_upload, "YouTube") + pill(c.meta, "Instagram/Facebook");
+  const act = stageFor(s);
+  el("pipeline").innerHTML = STAGES.map(([k, t, sub], i) =>
+    `<div class="stage ${act.includes(k) ? "active" : ""}"><span class="n">0${i + 1}</span><b>${t}</b>${sub}</div>`).join("");
+  const kv = [["Niches", c.niches.join(", ")], ["Trend data", c.youtube_trends ? "YouTube + Google Trends" : "Google Trends (add YOUTUBE_API_KEY for YouTube)"],
+              ["Footage", c.pexels ? "Pexels stock video" : "Placeholder gradients (add PEXELS_API_KEY)"],
+              ["Approvals", c.telegram ? "This page + Telegram" : "This page (Telegram optional)"],
+              ["Platforms", Object.entries(s.platforms).filter(([, p]) => p.enabled).map(([k, p]) => `${NAMES[k] || k} ${p.width}×${p.height}`).join(" · ")]];
+  el("setup").innerHTML = kv.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
+}
+
+function renderPlan(s) {
+  const p = s.pending, running = s.job && s.job.status === "running";
+  const key = p ? `${p.thread_id}:${p.revision}` : `none:${running}`;
+  if (key === planKey) { syncPlanButtons(); return; }
+  planKey = key;
+  if (!p) {
+    el("planMeta").textContent = "";
+    el("plan").innerHTML = `<div class="empty"><p>No plan waiting for approval.<br><span class="faint">The agent researches trends, picks a niche and drafts a week of topics, then pauses for you.</span></p>
+      <button class="primary" id="planBtn" onclick="act('/api/plan')">Generate this week's plan</button></div>`;
+    syncPlanButtons(); return;
+  }
+  const pr = p.proposal;
+  keep = new Set(pr.topics.map((_, i) => i + 1));
+  el("planMeta").textContent = `Week of ${p.week_start}${p.revision ? ` · revision ${p.revision}` : ""}`;
+  el("plan").innerHTML = `
+    <div class="niche"><div class="label">Niche this week</div><div class="name">${esc(pr.niche)}</div><div class="muted">${esc(pr.niche_reasoning)}</div></div>
+    <ul class="topics">${pr.topics.map((t, i) => `
+      <li class="topic" id="topic${i + 1}">
+        <input type="checkbox" checked onchange="toggleKeep(${i + 1}, this.checked)" aria-label="Keep topic ${i + 1}">
+        <div><div class="t"><span class="badge ${t.format}">${t.format}</span>${esc(t.title)}</div>
+          <dl><dt>Hook</dt><dd>${esc(t.hook)}</dd><dt>Angle</dt><dd>${esc(t.angle)}</dd><dt>Trend</dt><dd>${esc(t.trend_evidence)}</dd></dl></div>
+      </li>`).join("")}</ul>
+    <div class="row" style="margin-bottom:12px">
+      <button class="primary" id="approveBtn" onclick="decide('approve')">Approve selected</button>
+      <button class="danger" id="rejectBtn" onclick="decide('reject')">Reject week</button>
+      <span class="faint" id="keepCount"></span>
+    </div>
+    <textarea id="feedback" placeholder="Or ask for changes, e.g. “swap topic 4 for something on AI tools, make the hooks shorter”"></textarea>
+    <div class="row" style="margin-top:8px"><button id="reviseBtn" onclick="decide('revise')">Request changes</button></div>`;
+  syncPlanButtons();
+}
+
+function toggleKeep(i, on) { on ? keep.add(i) : keep.delete(i); el("topic" + i).classList.toggle("off", !on); syncPlanButtons(); }
+
+function syncPlanButtons() {
+  const running = S && S.job && S.job.status === "running";
+  for (const id of ["planBtn", "approveBtn", "rejectBtn", "reviseBtn", "demoBtn"]) if (el(id)) el(id).disabled = running;
+  document.querySelectorAll("[data-produce]").forEach(b => b.disabled = running);
+  if (el("keepCount") && S.pending) {
+    const n = S.pending.proposal.topics.length;
+    el("keepCount").textContent = keep.size === n ? `all ${n} topics` : `${keep.size} of ${n} topics`;
+  }
+}
+
+function renderCalendar(s) {
+  const ts = s.topics;
+  el("calMeta").textContent = ts.length ? `${ts.length} topics` : "";
+  if (!ts.length) { el("calendar").innerHTML = `<div class="empty"><p>Approved topics appear here with their publish dates.</p></div>`; return; }
+  el("calendar").innerHTML = `<table><thead><tr><th>Date</th><th>Topic</th><th>Status</th><th></th></tr></thead><tbody>${ts.map(t => `
+    <tr class="${t.id === selected ? "sel" : ""}">
+      <td class="date">${esc(t.publish_on)}</td>
+      <td><span class="badge ${t.format}">${t.format}</span>${esc(t.title)}${t.error ? `<div class="err">⚠ ${esc(t.error.slice(0, 140))}</div>` : ""}</td>
+      <td><span class="badge st-${t.status}">${t.status}</span></td>
+      <td style="text-align:right;white-space:nowrap">
+        ${t.videos.length ? `<button class="small" onclick="selectTopic(${t.id})">View</button>` : ""}
+        ${t.status === "approved" ? `<button class="small primary" data-produce onclick="act('/api/produce', {topic_id: ${t.id}})">Produce</button>` : ""}
+      </td></tr>`).join("")}</tbody></table>`;
+}
+
+function selectTopic(id) { selected = id; videosKey = ""; render(); el("videos").scrollIntoView({behavior: "smooth", block: "nearest"}); }
+
+function renderVideos(s) {
+  if (selected === null || !s.topics.find(t => t.id === selected && t.videos.length)) {
+    const latest = s.topics.find(t => t.videos.length); selected = latest ? latest.id : null;
+  }
+  const t = s.topics.find(x => x.id === selected);
+  const key = t ? t.videos.map(v => v.url).join("|") + JSON.stringify(t.posts) : "none";
+  if (key === videosKey) return;
+  videosKey = key;
+  if (!t) {
+    el("videosTitle").textContent = "Videos"; el("videosMeta").textContent = "";
+    el("videos").innerHTML = `<div class="empty"><p>Rendered videos show here, one per platform, at each platform's real size.<br><span class="faint">Try “Render demo” on the right.</span></p></div>`;
+    return;
+  }
+  el("videosTitle").textContent = t.title;
+  el("videosMeta").textContent = `${t.videos.length} platform versions`;
+  const posted = Object.fromEntries((t.posts || []).map(p => [p.platform, p.url]));
+  el("videos").innerHTML = `<div class="videos">${t.videos.map(v => {
+    const shape = v.height > v.width ? "portrait" : v.height === v.width || v.height / v.width > .9 ? "square" : "landscape";
+    return `<div class="vid ${shape}">
+      <div class="frame"><video src="${esc(v.url)}" controls playsinline preload="metadata"></video></div>
+      <div class="cap"><b>${esc(NAMES[v.platform] || v.platform)}</b>
+        <span>${v.width}×${v.height} · ${esc(v.fit)}${v.max_seconds ? ` · ≤${v.max_seconds}s` : ""}</span>
+        ${posted[v.platform] ? `<br><a href="${esc(posted[v.platform])}" target="_blank" rel="noopener">View post ↗</a>` : ""}</div>
+    </div>`; }).join("")}</div>`;
+}
+
+function renderJob(s) {
+  const j = s.job;
+  if (!j) { el("job").innerHTML = `<div class="job muted">Idle. Start with “Generate this week's plan” or the offline demo.</div>`; }
+  else {
+    const secs = Math.round(((j.finished || Date.now() / 1000) - j.started));
+    el("job").innerHTML = j.status === "running"
+      ? `<div class="job running"><span class="spinner"></span><b>${esc(j.label)}</b> · ${secs}s</div>`
+      : j.status === "done" ? `<div class="job done">✔ ${esc(j.label)} · ${secs}s</div>`
+      : `<div class="job error"><b>✖ ${esc(j.label)}</b><br>${esc(j.error)}</div>`;
+  }
+  const box = el("log"), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  for (const l of s.logs) {
+    const d = document.createElement("div");
+    d.className = l.level;
+    d.innerHTML = `<span class="t">${l.t}</span> <span class="src">${esc(l.src)}</span> ${esc(l.msg)}`;
+    box.appendChild(d); since = Math.max(since, l.seq);
+  }
+  while (box.childElementCount > 400) box.firstChild.remove();
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+function render() { if (!S) return; renderHeader(S); renderPlan(S); renderVideos(S); renderCalendar(S); }
+
+async function refresh() {
+  if (busy) return; busy = true;
+  try {
+    const wasRunning = S && S.job && S.job.status === "running";
+    const r = await fetch(`/api/state?since=${since}`);
+    S = await r.json();
+    renderJob(S);
+    const nowRunning = S.job && S.job.status === "running";
+    if (wasRunning && !nowRunning) { planKey = ""; videosKey = ""; if (S.job.kind === "demo" || S.job.kind === "produce") selected = null; }
+    render();
+  } catch (e) { el("job").innerHTML = `<div class="job error">Can't reach the agent server. Is <code>python -m agent.cli web</code> running?</div>`; }
+  finally { busy = false; }
+}
+
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>

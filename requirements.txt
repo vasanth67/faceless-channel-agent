@@ -15,6 +15,10 @@ pillow>=10.0                   # caption images (no libass needed)
 # Media
 faster-whisper>=1.1            # word-level timestamps for captions
 
+# Web dashboard
+fastapi>=0.115
+uvicorn>=0.30
+
 # Publishing
 google-api-python-client>=2.140
 google-auth-oauthlib>=1.2
