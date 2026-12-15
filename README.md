@@ -1,13 +1,20 @@
-# Faceless channel agent ($0 stack)
+# 🎬 Faceless Channel Agent
 
-An agent that picks a niche and trending topics each week, asks you to approve them on
-Telegram, then makes the videos (script → voice → captions → B-roll) and adapts each one
-to every platform's size, aspect ratio, bitrate and length limit.
+> **A content channel that runs itself, and the whole stack costs ₹0.**
+> I built an AI that does the work of a full YouTube team. My job is to tap "Approve" once a week.
 
-Everything runs locally or on free tiers: LangGraph, Ollama, StyleTTS2 (from
-ElevenLabs-Clone), faster-whisper, Pexels, FFmpeg and Telegram.
+Every Sunday it reads the trends, picks a niche and 7 topics, and pings me on Telegram.
+Once I say yes, it writes the scripts, records the voice, adds captions word by word, finds
+B-roll, and cuts a separate version for every platform, each at the right size, aspect ratio,
+bitrate and length limit.
+
+Everything runs locally or on free tiers: **LangGraph, Ollama, StyleTTS2** (from
+ElevenLabs-Clone), **faster-whisper, Pexels, FFmpeg and Telegram**. No subscriptions, no
+cloud bill. Turns out you don't need a big budget. You need a big brain and a lot of free tiers.
 
 ## Architecture
+
+*Two brains, one memory, zero drama.*
 
 Two LangGraph workflows share one SQLite database. The weekly graph decides *what* to make
 and waits for a human; the daily graph *makes and posts* only what was approved.
@@ -62,6 +69,8 @@ YAML entry, not code.
 
 ## Design decisions
 
+*Every choice here has a reason. Some of those reasons are "it was free".*
+
 | Decision | Why |
 |---|---|
 | **LangGraph** for orchestration (LangChain only for model wrappers) | Weekly approval means pausing for hours or days. LangGraph's `interrupt()` + a persistent checkpointer pauses the graph mid-run and resumes it exactly there with `Command(resume=...)`. Plain LangChain chains can't wait for a human. |
@@ -75,6 +84,8 @@ YAML entry, not code.
 | **Pluggable publishers** | Each platform is one function `publish(path, meta) -> (id, url)`. Failures are retried next run; already-posted platforms are never re-posted. |
 
 ## Testing
+
+*I trust my code. I also test it. Confidence is great, proof is better.*
 
 ```bash
 pytest
@@ -106,6 +117,8 @@ Runs offline, without API keys:
 | `services/styletts2_local_api.py` | AWS-free replacement for ElevenLabs-Clone's StyleTTS2 API |
 
 ## Setup
+
+*Six commands, no credit card. Let's go.*
 
 ```bash
 cd faceless-agent
@@ -195,12 +208,16 @@ The Mac must be awake for these to run. For 24/7, use an Oracle Cloud Always Fre
 
 ## Rules the agent follows
 
+*Clever is good, honest is mandatory. These aren't optional:*
+
 - Every video is flagged as AI-generated (`containsSyntheticMedia` on YouTube).
 - Each script must add real value and be tied to a trend signal. YouTube demonetizes
   mass-produced, repetitive content.
 - Only clone a voice you own or have written permission to use.
 
 ## Status and next steps
+
+*It already works. Now I'm making it smarter.*
 
 - Publishers are implemented and tested against fake APIs. Posting publicly needs each
   platform's app review (Google API audit, Meta App Review).
