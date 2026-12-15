@@ -1,0 +1,23 @@
+# Orchestration
+langgraph>=0.6
+langgraph-checkpoint-sqlite>=2.0
+langchain-core>=0.3
+langchain-ollama>=0.3          # free local LLM (default)
+langchain-google-genai>=2.1    # optional: Gemini free tier
+
+# Utilities
+httpx>=0.27
+python-dotenv>=1.0
+pyyaml>=6.0
+pydantic>=2.7
+pillow>=10.0                   # caption images (no libass needed)
+
+# Media
+faster-whisper>=1.1            # word-level timestamps for captions
+
+# Publishing
+google-api-python-client>=2.140
+google-auth-oauthlib>=1.2
+
+# Dev
+pytest>=8.0

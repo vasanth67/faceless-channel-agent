@@ -1,0 +1,76 @@
+# One master video is rendered, then adapted to every enabled platform.
+#
+#   formats:     which content formats go to this platform (short = 9:16, long = 16:9)
+#   fit:         how to adapt a master with a different aspect ratio
+#                  crop      -> fill the frame, cut the edges (good for stock footage)
+#                  blur_pad  -> fit the whole frame, blurred copy behind it
+#   caption_y:   caption position as a fraction of height (keeps clear of app UI)
+#   max_seconds: hard cap; longer videos are trimmed with a warning
+#
+# Platform limits change; check each platform's current docs.
+
+youtube_shorts:
+  enabled: true
+  publisher: youtube
+  formats: [short]
+  width: 1080
+  height: 1920
+  fit: crop
+  max_seconds: 180
+  video_bitrate: 8M
+  caption_y: 0.70
+
+youtube:
+  enabled: true
+  publisher: youtube
+  formats: [long]
+  width: 1920
+  height: 1080
+  fit: blur_pad
+  max_seconds: null
+  video_bitrate: 10M
+  caption_y: 0.86
+
+instagram_reels:            # API limits: 3 s - 15 min, 300 MB, 23-60 fps
+  enabled: true
+  publisher: instagram
+  formats: [short]
+  width: 1080
+  height: 1920
+  fit: crop
+  max_seconds: 900
+  video_bitrate: 6M
+  caption_y: 0.65
+
+facebook_reels:             # API limits: 3-90 s, 24-60 fps, min 540x960
+  enabled: true
+  publisher: facebook
+  formats: [short]
+  width: 1080
+  height: 1920
+  fit: crop
+  max_seconds: 90
+  video_bitrate: 6M
+  caption_y: 0.65
+
+instagram_feed:
+  enabled: false
+  publisher: instagram
+  formats: [short, long]
+  width: 1080
+  height: 1350
+  fit: blur_pad
+  max_seconds: 60
+  video_bitrate: 6M
+  caption_y: 0.80
+
+x:
+  enabled: false
+  publisher: x
+  formats: [short, long]
+  width: 1280
+  height: 720
+  fit: blur_pad
+  max_seconds: 140
+  video_bitrate: 5M
+  caption_y: 0.85

@@ -1,0 +1,193 @@
+# Faceless channel agent ($0 stack)
+
+An agent that picks a niche and trending topics each week, asks you to approve them on
+Telegram, then makes the videos (script → voice → captions → B-roll) and adapts each one
+to every platform's size, aspect ratio, bitrate and length limit.
+
+Everything runs locally or on free tiers: LangGraph, Ollama, StyleTTS2 (from
+ElevenLabs-Clone), faster-whisper, Pexels, FFmpeg and Telegram.
+
+## Architecture
+
+Two LangGraph workflows share one SQLite database. The weekly graph decides *what* to make
+and waits for a human; the daily graph *makes and posts* only what was approved.
+
+### 1. Weekly planning graph (`agent/planning_graph.py`), runs Sunday 18:00
+
+```mermaid
+flowchart LR
+    S([cron: plan]) --> T[collect_trends<br/>YouTube · Google Trends · Reddit]
+    T --> P[propose_plan<br/>LLM picks niche + 7 topics]
+    P --> A{{"await_approval<br/>interrupt() — graph pauses,<br/>state saved to SQLite"}}
+    A -- "Telegram: feedback" --> P
+    A -- "Approve / keep 1,3,5" --> SV[save_plan<br/>dated content calendar]
+    A -- Reject --> E([end])
+    SV --> E
+    TG[[Telegram bot<br/>Approve · Reject · free text]] -. "Command(resume=decision)" .-> A
+```
+
+### 2. Daily production graph (`agent/production_graph.py`), runs daily 10:00
+
+```mermaid
+flowchart LR
+    C[(calendar<br/>due topic)] --> W[write_script<br/>LLM → scenes]
+    W --> V[voiceover<br/>StyleTTS2]
+    V --> CA[captions<br/>faster-whisper word timestamps]
+    CA --> VI[visuals<br/>Pexels B-roll per scene]
+    VI --> M[master render<br/>FFmpeg, -14 LUFS]
+    M --> R[per-platform renders<br/>platforms.yaml]
+    R --> YT[YouTube Shorts / YouTube]
+    R --> IG[Instagram Reels]
+    R --> FB[Facebook Reels]
+```
+
+Every node is checkpointed: if the TTS server is down at step 2, the next run resumes at
+step 2 instead of rewriting the script.
+
+### 3. Auto-resizing per platform
+
+One master is rendered at 1080×1920 (shorts) or 1920×1080 (long). Each enabled platform in
+`config/platforms.yaml` then gets its own file:
+
+| Platform | Size | If aspect differs | Captions at | Max length |
+|---|---|---|---|---|
+| YouTube Shorts | 1080×1920 | crop | 70% height | 180 s |
+| YouTube | 1920×1080 | blurred background pad | 86% | — |
+| Instagram Reels | 1080×1920 | crop | 65% | 900 s |
+| Facebook Reels | 1080×1920 | crop | 65% | 90 s |
+
+Captions are drawn *after* reframing, at each platform's own resolution and position, so a
+crop never cuts them off and they stay clear of each app's buttons. Adding a platform is a
+YAML entry, not code.
+
+## Design decisions
+
+| Decision | Why |
+|---|---|
+| **LangGraph** for orchestration (LangChain only for model wrappers) | Weekly approval means pausing for hours or days. LangGraph's `interrupt()` + a persistent checkpointer pauses the graph mid-run and resumes it exactly there with `Command(resume=...)`. Plain LangChain chains can't wait for a human. |
+| **No Rust** | The heavy work (video encoding) is already done by FFmpeg (C). Rust would add a second language and build step without making anything faster. |
+| **$0 stack** | Ollama (local LLM, Gemini free tier as fallback), StyleTTS2 (local TTS), faster-whisper (local), Pexels / YouTube / Google Trends free APIs, SQLite, Telegram. |
+| **SQLite** instead of Postgres | One file, no server. Holds both the LangGraph checkpoints and the content calendar. |
+| **Telegram** for approvals | Free, works from a phone, inline buttons, and long polling needs no public URL. Only the owner's chat id is obeyed. |
+| **Weekly batch approval** (not per video) | One 2-minute review a week keeps a human in charge of niche and topics without becoming a daily chore. |
+| **Captions as PNG overlays** | Many FFmpeg builds (including Homebrew's current one) lack libass/drawtext. Pillow-drawn PNGs work with any FFmpeg and allow word-by-word highlighting. |
+| **Trend sources fail soft** | A dead API (e.g. Reddit blocking anonymous requests) is logged and skipped; the weekly plan still runs. |
+| **Pluggable publishers** | Each platform is one function `publish(path, meta) -> (id, url)`. Failures are retried next run; already-posted platforms are never re-posted. |
+
+## Testing
+
+```bash
+pytest
+```
+
+Runs offline, without API keys:
+
+- **Approval flow:** pause → revise with feedback → approve a subset → topics saved with publish
+  dates; reject; parsing of Telegram replies. Uses a fake planner and fake trend data.
+- **Instagram / Facebook publishers:** a fake Graph API checks the exact call sequence
+  (container → upload → poll status → publish), upload headers, error messages, and the
+  one-time token setup.
+- **Rendering:** `python -m agent.cli demo` renders a real video end to end with the macOS voice
+  and placeholder visuals.
+
+## Layout
+
+| Path | What it does |
+|---|---|
+| `agent/planning_graph.py` | Weekly LangGraph: trends → plan → `interrupt()` for approval → save |
+| `agent/telegram_bot.py` | Approval bot (long polling, only obeys your chat id) |
+| `agent/trends.py` | YouTube trending, Google Trends RSS, Reddit top posts (all free) |
+| `agent/production_graph.py` | Daily LangGraph: script → TTS → captions → visuals → render → publish. Resumes from the failed step |
+| `agent/media/` | TTS client, word-timed captions (Pillow PNG overlay), Pexels B-roll, FFmpeg rendering |
+| `config/platforms.yaml` | Size, aspect, crop/blur-pad, caption position and length limit per platform |
+| `agent/publish/` | YouTube, Instagram Reels and Facebook Page Reels uploaders (`meta.py` = shared Meta setup) |
+| `services/styletts2_local_api.py` | AWS-free replacement for ElevenLabs-Clone's StyleTTS2 API |
+
+## Setup
+
+```bash
+cd faceless-agent
+python3.11 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env            # fill in what you have; everything is free
+brew install ffmpeg ollama
+ollama serve &                  # or open the Ollama app
+ollama pull qwen2.5:7b
+```
+
+Try it with no keys at all, using the macOS voice and placeholder visuals:
+
+```bash
+python -m agent.cli demo                 # vertical short → youtube_shorts, instagram_reels, facebook_reels
+python -m agent.cli demo --format long   # horizontal → youtube
+```
+
+Output lands in `data/work/topic_<id>/out/`.
+
+### Real voice (StyleTTS2)
+
+Follow the steps at the top of `services/styletts2_local_api.py`, run it on port 8000 and
+set `TTS_PROVIDER=styletts2` in `.env`. Use **your own** recorded voice as the reference.
+
+### Telegram approvals
+
+1. Message `@BotFather` → `/newbot` → put the token in `TELEGRAM_BOT_TOKEN`
+2. Send your bot "hi", then `python -m agent.cli telegram-chat-id` → `TELEGRAM_CHAT_ID`
+3. `python -m agent.cli bot` (keep running)
+
+Reply in Telegram with the buttons, `keep 1,3,5`, or any text to have the plan revised.
+Without Telegram, plans print in the terminal and you answer with
+`python -m agent.cli approve [--keep 1,3] [--revise "..."] [--reject]`.
+
+### YouTube upload
+
+See the docstring in `agent/publish/youtube.py`, then run `python -m agent.cli youtube-auth` once.
+Uploads stay private until Google audits your API project.
+
+### Instagram + Facebook Reels
+
+Needs an Instagram **professional** account linked to a Facebook Page, and a free Meta
+developer app. Follow the steps at the top of `agent/publish/meta.py`, then:
+
+```bash
+python -m agent.cli meta-setup        # paste a Graph API Explorer token; stores a non-expiring Page token
+```
+
+While the app is in Development mode, Meta says posts it creates are only visible to people
+with a role on the app; going Live needs Meta App Review. Limits: Instagram 100 API posts/day,
+Facebook 30 Reels/day, Facebook Reels 3-90 s (longer videos are trimmed to 90 s).
+
+## Commands
+
+```bash
+python -m agent.cli plan                     # weekly plan → approval
+python -m agent.cli bot                      # Telegram listener
+python -m agent.cli produce [--no-publish]   # videos due today
+python -m agent.cli status                   # calendar
+pytest                                       # offline tests: approval flow + Meta publishers
+```
+
+## Scheduling (macOS / Linux cron)
+
+`crontab -e`:
+
+```cron
+0 18 * * 0  cd /path/to/faceless-agent && .venv/bin/python -m agent.cli plan    >> data/cron.log 2>&1
+0 10 * * *  cd /path/to/faceless-agent && .venv/bin/python -m agent.cli produce >> data/cron.log 2>&1
+@reboot     cd /path/to/faceless-agent && .venv/bin/python -m agent.cli bot     >> data/bot.log 2>&1
+```
+
+The Mac must be awake for these to run. For 24/7, use an Oracle Cloud Always Free VM.
+
+## Rules the agent follows
+
+- Every video is flagged as AI-generated (`containsSyntheticMedia` on YouTube).
+- Each script must add real value and be tied to a trend signal. YouTube demonetizes
+  mass-produced, repetitive content.
+- Only clone a voice you own or have written permission to use.
+
+## Status and next steps
+
+- Publishers are implemented and tested against fake APIs. Posting publicly needs each
+  platform's app review (Google API audit, Meta App Review).
+- Next: pull view counts back into niche scoring (feedback loop), background music.
