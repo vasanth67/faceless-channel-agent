@@ -19,7 +19,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from agent import store
+from agent import niche as niches
+from agent import store, trends
 from agent.config import load_platforms, settings
 
 log = logging.getLogger("agent.web")
@@ -138,7 +139,7 @@ def _config() -> dict:
         "youtube_trends": bool(settings.youtube_api_key),
         "youtube_upload": (settings.data_dir / "youtube_token.json").exists(),
         "meta": (settings.data_dir / "meta.json").exists(),
-        "niches": settings.candidate_niches,
+        "reddit": trends.reddit_connected(),
     }
 
 
@@ -162,6 +163,7 @@ def state(since: int = 0):
         "job": {k: v for k, v in JOB.items() if k != "result"} if JOB else None,
         "logs": [line for line in LOGS.lines if line["seq"] > since],
         "config": _config(),
+        "niche": {**niches.get_mode(), "options": niches.niche_names(), "last_scores": niches.last_scores()},
         "platforms": {k: {"width": v["width"], "height": v["height"], "formats": v["formats"], "enabled": v["enabled"]}
                       for k, v in presets.items()},
     }
@@ -173,6 +175,12 @@ class Decision(BaseModel):
     action: str                       # approve | revise | reject
     keep: list[int] | None = None
     feedback: str = ""
+    niche: str | None = None          # revise: redo the plan for this niche
+
+
+class NicheMode(BaseModel):
+    mode: str                         # auto | manual
+    manual_niche: str | None = None
 
 
 class ProduceReq(BaseModel):
@@ -200,16 +208,38 @@ def approve(d: Decision):
         raise HTTPException(404, "Nothing is waiting for approval")
     if d.action not in ("approve", "revise", "reject"):
         raise HTTPException(400, "action must be approve, revise or reject")
-    if d.action == "revise" and not d.feedback.strip():
+    if d.action == "revise" and not d.feedback.strip() and not d.niche:
         raise HTTPException(400, "Write what should change")
     decision = {"action": d.action}
+    if d.niche:
+        try:
+            decision["niche"] = niches.resolve(d.niche)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
     if d.keep:
         decision["keep"] = d.keep
     if d.feedback.strip():
         decision["feedback"] = d.feedback.strip()
-    label = {"approve": "Saving the approved plan", "revise": "Revising the plan with your feedback",
+    label = {"approve": "Saving the approved plan",
+             "revise": f"Redoing the plan for {decision['niche']}" if d.niche else "Revising the plan with your feedback",
              "reject": "Rejecting this week's plan"}[d.action]
     return start_job("approve", label, lambda: resume_week(thread, decision, _notify))
+
+
+@app.post("/api/niche-mode")
+def niche_mode(m: NicheMode):
+    try:
+        return niches.set_mode(m.mode, m.manual_niche)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/niche-scores")
+def niche_scores():
+    if not trends.reddit_connected():
+        raise HTTPException(400, "Reddit isn't connected. Add REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET to .env "
+                                 "(free app at reddit.com/prefs/apps, type 'script').")
+    return start_job("score", "Scoring niches from Reddit", lambda: len(niches.score_niches()))
 
 
 @app.post("/api/produce")

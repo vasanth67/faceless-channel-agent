@@ -1,0 +1,24 @@
+# Niches the agent can run, and the subreddits used to measure how hot each one is.
+# Each week every niche is scored from its subreddits' top posts of the week
+# (upvotes, comments, how recent the top posts are, community size).
+niches:
+  AI tools & tech explainers:
+    subreddits: [ChatGPT, artificial, technology, OpenAI]
+  Personal finance tips:
+    subreddits: [personalfinance, povertyfinance, financialindependence]
+  Science facts:
+    subreddits: [science, space, askscience]
+  History mysteries:
+    subreddits: [history, UnresolvedMysteries, AskHistorians]
+  Productivity hacks:
+    subreddits: [productivity, LifeProTips, getdisciplined]
+
+# Default niche mode (the dashboard and `agent.cli niche` can change it):
+#   auto   -> the agent picks the best-scoring niche each week
+#   manual -> always use manual_niche
+mode: auto
+manual_niche: Science facts
+
+# Auto mode keeps the current niche unless another one scores at least this many
+# points higher (0-100 scale). Switching niches every week hurts a channel.
+switch_margin: 10

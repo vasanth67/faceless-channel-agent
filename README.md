@@ -23,15 +23,41 @@ and waits for a human; the daily graph *makes and posts* only what was approved.
 
 ```mermaid
 flowchart LR
-    S([cron: plan]) --> T[collect_trends<br/>YouTube · Google Trends · Reddit]
-    T --> P[propose_plan<br/>LLM picks niche + 7 topics]
+    S([cron: plan]) --> T[collect_trends<br/>YouTube · Google Trends]
+    T --> SC[score_niches<br/>Reddit, 0-100 per niche]
+    SC --> CH{choose_niche<br/>auto: best score<br/>manual: your pick}
+    CH --> P[propose_plan<br/>LLM writes topics from<br/>the niche's Reddit posts]
     P --> A{{"await_approval<br/>interrupt() — graph pauses,<br/>state saved to SQLite"}}
-    A -- "Telegram: feedback" --> P
+    A -- "feedback" --> P
+    A -- "use niche X" --> CH
     A -- "Approve / keep 1,3,5" --> SV[save_plan<br/>dated content calendar]
     A -- Reject --> E([end])
     SV --> E
     TG[[Telegram bot<br/>Approve · Reject · free text]] -. "Command(resume=decision)" .-> A
 ```
+
+### Picking the niche: Reddit trends, auto or manual
+
+Each niche in `config/niches.yaml` is mapped to subreddits. Every week the agent pulls
+their top posts of the week and scores each niche from 0 to 100, relative to the others:
+
+| Part | Weight | Measures |
+|---|---|---|
+| Demand | 55% | upvotes + 2× comments on the week's top posts (log scale) |
+| Freshness | 25% | share of those posts from the last 72 h (is it heating up now?) |
+| Audience | 20% | total subscribers (log scale) |
+
+- **Auto mode:** the best-scoring niche wins. The current niche is kept unless another one
+  beats it by `switch_margin` points (default 10), because switching every week hurts a channel.
+- **Manual mode:** you choose the niche. Its top Reddit posts still feed the topic ideas.
+- Switch modes in the dashboard (Auto / Manual toggle), with `python -m agent.cli niche --auto`
+  or `--manual "Science facts"`, or for one run with `plan --niche "Science facts"`.
+- On the approval screen every niche's score is shown, and **Use this** redoes the plan for
+  another niche. On Telegram, reply `niche <name>`.
+
+Reddit blocks anonymous requests, so this needs a free Reddit app (`REDDIT_CLIENT_ID` /
+`REDDIT_CLIENT_SECRET`, see `.env.example`). Without it, auto mode keeps the current niche
+and says so; manual mode works fully.
 
 ### 2. Daily production graph (`agent/production_graph.py`), runs daily 10:00
 
@@ -78,6 +104,7 @@ YAML entry, not code.
 | **$0 stack** | Ollama (local LLM, Gemini free tier as fallback), StyleTTS2 (local TTS), faster-whisper (local), Pexels / YouTube / Google Trends free APIs, SQLite, Telegram. |
 | **SQLite** instead of Postgres | One file, no server. Holds both the LangGraph checkpoints and the content calendar. |
 | **Telegram** for approvals | Free, works from a phone, inline buttons, and long polling needs no public URL. Only the owner's chat id is obeyed. |
+| **Niche scored from Reddit, not chosen by the LLM** | The score is a transparent formula you can check and explain; the LLM only writes topics *inside* the chosen niche, using that niche's real Reddit posts as evidence. |
 | **Weekly batch approval** (not per video) | One 2-minute review a week keeps a human in charge of niche and topics without becoming a daily chore. |
 | **Captions as PNG overlays** | Many FFmpeg builds (including Homebrew's current one) lack libass/drawtext. Pillow-drawn PNGs work with any FFmpeg and allow word-by-word highlighting. |
 | **Trend sources fail soft** | A dead API (e.g. Reddit blocking anonymous requests) is logged and skipped; the weekly plan still runs. |
@@ -93,8 +120,10 @@ pytest
 
 Runs offline, without API keys:
 
-- **Approval flow:** pause → revise with feedback → approve a subset → topics saved with publish
-  dates; reject; parsing of Telegram replies. Uses a fake planner and fake trend data.
+- **Niche scoring:** ranking, freshness, a failing subreddit, auto keeps the current niche
+  within the margin and switches beyond it, manual mode, no Reddit data, saved mode.
+- **Approval flow:** auto niche → revise with feedback → "use this niche" → approve a subset →
+  topics saved with publish dates; manual mode; reject; Telegram replies. Fake planner + Reddit.
 - **Instagram / Facebook publishers:** a fake Graph API checks the exact call sequence
   (container → upload → poll status → publish), upload headers, error messages, and the
   one-time token setup.
@@ -109,7 +138,9 @@ Runs offline, without API keys:
 | `agent/planning_graph.py` | Weekly LangGraph: trends → plan → `interrupt()` for approval → save |
 | `agent/web/` | Local web dashboard (FastAPI + one HTML page) |
 | `agent/telegram_bot.py` | Approval bot (long polling, only obeys your chat id) |
-| `agent/trends.py` | YouTube trending, Google Trends RSS, Reddit top posts (all free) |
+| `agent/niche.py` | Reddit niche scoring and auto / manual niche choice |
+| `config/niches.yaml` | Niches, their subreddits, default mode, switch margin |
+| `agent/trends.py` | YouTube trending, Google Trends RSS, Reddit API (all free) |
 | `agent/production_graph.py` | Daily LangGraph: script → TTS → captions → visuals → render → publish. Resumes from the failed step |
 | `agent/media/` | TTS client, word-timed captions (Pillow PNG overlay), Pexels B-roll, FFmpeg rendering |
 | `config/platforms.yaml` | Size, aspect, crop/blur-pad, caption position and length limit per platform |
@@ -187,7 +218,8 @@ Facebook 30 Reels/day, Facebook Reels 3-90 s (longer videos are trimmed to 90 s)
 ## Commands
 
 ```bash
-python -m agent.cli plan                     # weekly plan → approval
+python -m agent.cli plan [--niche NAME]      # weekly plan → approval
+python -m agent.cli niche [--auto | --manual NAME] [--scores]   # niche mode + Reddit scores
 python -m agent.cli bot                      # Telegram listener
 python -m agent.cli produce [--no-publish]   # videos due today
 python -m agent.cli status                   # calendar

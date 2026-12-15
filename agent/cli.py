@@ -13,8 +13,28 @@ def cmd_plan(args):
     from agent.planning_graph import start_week
     from agent.telegram_bot import default_notifier
 
-    result = start_week(default_notifier())
+    result = start_week(default_notifier(), mode=args.mode, niche=args.niche)
     print(f"{result.get('thread_id', '')}: {result['status']}")
+
+
+def cmd_niche(args):
+    from agent import niche
+
+    if args.auto:
+        niche.set_mode("auto")
+    elif args.manual:
+        niche.set_mode("manual", args.manual)
+    m = niche.get_mode()
+    print(f"Niche mode: {m['mode']}" + (f" ({m['manual_niche']})" if m["mode"] == "manual" else ""))
+    if args.scores:
+        from agent.trends import reddit_connected
+
+        if not reddit_connected():
+            raise SystemExit("Reddit isn't connected: add REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET to .env")
+        for r in niche.score_niches():
+            score = f"{r['score']:>3}" if r["available"] else "n/a"
+            print(f"  {score}  {r['niche']:30s} {r['upvotes']:>8,} upvotes {r['comments']:>7,} comments "
+                  f"{round(100 * r['fresh_share']):>3}% fresh  {', '.join('r/' + s for s in r['subreddits'])}")
 
 
 def cmd_approve(args):
@@ -26,6 +46,8 @@ def cmd_approve(args):
         raise SystemExit("Nothing is waiting for approval.")
     if args.reject:
         decision = {"action": "reject"}
+    elif args.niche:
+        decision = {"action": "revise", "niche": args.niche, "feedback": args.revise or ""}
     elif args.revise:
         decision = {"action": "revise", "feedback": args.revise}
     else:
@@ -111,13 +133,23 @@ def main():
     p = argparse.ArgumentParser(prog="agent")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("plan", help="research trends and send this week's plan for approval").set_defaults(fn=cmd_plan)
+    pl = sub.add_parser("plan", help="research trends and send this week's plan for approval")
+    pl.add_argument("--mode", choices=["auto", "manual"], help="override the saved niche mode for this run")
+    pl.add_argument("--niche", help="use this niche for this run (implies manual)")
+    pl.set_defaults(fn=cmd_plan)
+
+    ni = sub.add_parser("niche", help="show or set the niche mode; --scores to score niches from Reddit")
+    ni.add_argument("--auto", action="store_true", help="let the agent pick the niche from Reddit trends")
+    ni.add_argument("--manual", metavar="NICHE", help="always use this niche")
+    ni.add_argument("--scores", action="store_true", help="score every niche from Reddit now")
+    ni.set_defaults(fn=cmd_niche)
 
     a = sub.add_parser("approve", help="answer a pending weekly plan from the terminal")
     a.add_argument("--thread")
     a.add_argument("--keep", help="approve only these topic numbers, e.g. 1,3,5")
     a.add_argument("--revise", metavar="FEEDBACK")
     a.add_argument("--reject", action="store_true")
+    a.add_argument("--niche", help="redo the plan for this niche instead")
     a.set_defaults(fn=cmd_approve)
 
     sub.add_parser("bot", help="run the Telegram approval bot").set_defaults(fn=cmd_bot)

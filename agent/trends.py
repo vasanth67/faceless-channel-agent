@@ -57,9 +57,13 @@ def google_trends(region: str) -> list[dict]:
 _reddit_token: str | None = None
 
 
+def reddit_connected() -> bool:
+    return bool(settings.reddit_client_id and settings.reddit_client_secret)
+
+
 def _reddit_auth() -> str:
-    """App-only OAuth token. Reddit blocks anonymous JSON, but a free 'script' app works:
-    reddit.com/prefs/apps -> create app -> type 'script'."""
+    """App-only OAuth token. Reddit blocks anonymous requests (403 / login page), but a free
+    'script' app works: reddit.com/prefs/apps -> create app -> type 'script'."""
     global _reddit_token
     if _reddit_token is None:
         r = httpx.post(
@@ -73,27 +77,38 @@ def _reddit_auth() -> str:
     return _reddit_token
 
 
-def reddit_top(subreddit: str, limit: int = 15) -> list[dict]:
-    """Top posts of the week from a subreddit."""
-    if not (settings.reddit_client_id and settings.reddit_client_secret):
-        return []
-    r = httpx.get(
-        f"https://oauth.reddit.com/r/{subreddit}/top",
-        params={"t": "week", "limit": limit},
-        headers={**UA, "Authorization": f"Bearer {_reddit_auth()}"},
-        timeout=20,
-    )
+def _reddit_get(path: str, **params) -> dict:
+    r = httpx.get(f"https://oauth.reddit.com{path}", params=params,
+                  headers={**UA, "Authorization": f"Bearer {_reddit_auth()}"}, timeout=20)
     r.raise_for_status()
+    return r.json()
+
+
+def reddit_top(subreddit: str, limit: int = 25) -> list[dict]:
+    """Top posts of the week from a subreddit (needs a free Reddit app, see _reddit_auth)."""
+    if not reddit_connected():
+        return []
     return [
-        {"source": f"reddit/r/{subreddit}", "title": c["data"]["title"], "score": c["data"]["score"]}
-        for c in r.json()["data"]["children"]
+        {"source": f"reddit/r/{subreddit}", "subreddit": subreddit, "title": d["title"],
+         "score": d["score"], "comments": d["num_comments"], "created_utc": d["created_utc"],
+         "url": f"https://www.reddit.com{d['permalink']}"}
+        for d in (c["data"] for c in _reddit_get(f"/r/{subreddit}/top", t="week", limit=limit)["data"]["children"])
+        if not d.get("stickied") and not d.get("over_18")
     ]
+
+
+def reddit_about(subreddit: str) -> dict:
+    """Community size, used as the audience part of a niche's score."""
+    if not reddit_connected():
+        return {}
+    d = _reddit_get(f"/r/{subreddit}/about")["data"]
+    return {"subscribers": d.get("subscribers") or 0}
 
 
 def collect_signals() -> list[dict]:
     jobs = [("youtube", lambda: youtube_trending(settings.trend_region)),
             ("google_trends", lambda: google_trends(settings.trend_region))]
-    jobs += [(f"reddit/{s}", lambda s=s: reddit_top(s)) for s in settings.subreddits]
+    # Reddit is used per niche in agent/niche.py
 
     signals: list[dict] = []
     for name, fn in jobs:

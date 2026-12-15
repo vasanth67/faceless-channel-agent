@@ -40,8 +40,6 @@ class Settings:
     trend_region: str = field(default_factory=lambda: _env("TREND_REGION", "US"))
     reddit_client_id: str = field(default_factory=lambda: _env("REDDIT_CLIENT_ID"))
     reddit_client_secret: str = field(default_factory=lambda: _env("REDDIT_CLIENT_SECRET"))
-    subreddits: list[str] = field(default_factory=lambda: _list("REDDIT_SUBREDDITS", "technology,science"))
-    candidate_niches: list[str] = field(default_factory=lambda: _list("CANDIDATE_NICHES", "AI tools & tech explainers"))
     posts_per_week: int = field(default_factory=lambda: int(_env("POSTS_PER_WEEK", "7")))
     default_format: str = field(default_factory=lambda: _env("DEFAULT_FORMAT", "short"))
     language: str = field(default_factory=lambda: _env("CHANNEL_LANGUAGE", "en"))

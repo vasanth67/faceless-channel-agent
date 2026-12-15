@@ -64,6 +64,9 @@ def parse_reply(text: str) -> dict:
         return {"action": "approve"}
     if low in {"reject", "no", "skip"}:
         return {"action": "reject"}
+    n = re.fullmatch(r"niche\s+(.+)", t, re.IGNORECASE)
+    if n:
+        return {"action": "revise", "niche": n.group(1).strip()}
     m = re.fullmatch(r"keep\s+([\d,\s]+)", low)
     if m:
         return {"action": "approve", "keep": [int(x) for x in re.findall(r"\d+", m.group(1))]}
