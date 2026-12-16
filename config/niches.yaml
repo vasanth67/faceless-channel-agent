@@ -1,17 +1,23 @@
-# Niches the agent can run, and the subreddits used to measure how hot each one is.
+# Niches the agent can run, the subreddits used to measure how hot each one is, and
+# safe on-theme B-roll searches used when a scene's own search finds nothing suitable.
 # Each week every niche is scored from its subreddits' top posts of the week
 # (upvotes, comments, how recent the top posts are, community size).
 niches:
   AI tools & tech explainers:
     subreddits: [ChatGPT, artificial, technology, OpenAI]
+    broll: [circuit board, server room, robot arm, laptop keyboard, fiber optic cables, microchip]
   Personal finance tips:
     subreddits: [personalfinance, povertyfinance, financialindependence]
+    broll: [stack of coins, calculator, piggy bank, wallet, banknotes, savings jar]
   Science facts:
     subreddits: [science, space, askscience]
+    broll: [microscope, galaxy, laboratory glassware, nebula, coral reef, planet earth]
   History mysteries:
     subreddits: [history, UnresolvedMysteries, AskHistorians]
+    broll: [ancient ruins, old map, castle, museum artifact, stone monument, desert ruins]
   Productivity hacks:
     subreddits: [productivity, LifeProTips, getdisciplined]
+    broll: [desk with notebook, alarm clock, coffee cup, hourglass, calendar planner, tidy workspace]
 
 # Default niche mode (the dashboard and `agent.cli niche` can change it):
 #   auto   -> the agent picks the best-scoring niche each week

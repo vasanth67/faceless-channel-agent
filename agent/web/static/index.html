@@ -381,7 +381,7 @@ function renderVideos(s) {
   el("videos").innerHTML = `<div class="videos">${t.videos.map(v => {
     const shape = v.height > v.width ? "portrait" : v.height === v.width || v.height / v.width > .9 ? "square" : "landscape";
     return `<div class="vid ${shape}">
-      <div class="frame"><video src="${esc(v.url)}" controls playsinline preload="metadata"></video></div>
+      <div class="frame"><video src="${esc(v.url)}#t=1" controls playsinline preload="metadata"></video></div>
       <div class="cap"><b>${esc(NAMES[v.platform] || v.platform)}</b>
         <span>${v.width}×${v.height} · ${esc(v.fit)}${v.max_seconds ? ` · ≤${v.max_seconds}s` : ""}</span>
         ${posted[v.platform] ? `<br><a href="${esc(posted[v.platform])}" target="_blank" rel="noopener">View post ↗</a>` : ""}</div>

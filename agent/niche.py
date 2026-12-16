@@ -35,6 +35,11 @@ def load_config() -> dict:
         return yaml.safe_load(f)
 
 
+def broll(name: str | None) -> list[str]:
+    """Safe, on-theme fallback footage searches for a niche (config/niches.yaml)."""
+    return list((load_config()["niches"].get(name or "") or {}).get("broll") or [])
+
+
 def niche_names() -> list[str]:
     return list(load_config()["niches"])
 

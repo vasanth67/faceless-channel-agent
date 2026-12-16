@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from dataclasses import asdict, dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -19,6 +20,8 @@ log = logging.getLogger(__name__)
 FONT_CANDIDATES = [
     "/System/Library/Fonts/Supplemental/Impact.ttf",
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    "C:/Windows/Fonts/impact.ttf",
+    "C:/Windows/Fonts/arialbd.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 ]
 HIGHLIGHT = (255, 214, 0, 255)
@@ -39,18 +42,57 @@ def _whisper(name: str):
     return WhisperModel(name, device="cpu", compute_type="int8")
 
 
+def _quiet_ctranslate2():
+    try:
+        import ctranslate2
+
+        ctranslate2.set_log_level(logging.ERROR)  # hides the per-run "try device=mps" tip
+    except Exception:
+        pass
+
+
+def name_hint(script: str, limit: int = 400) -> str:
+    """Only the unusual names (DALL-E, Midjourney, NASA...) as a spelling hint. Passing the whole
+    script makes Whisper treat it as 'already said' and skip the start of the audio."""
+    sentence_starts = {m.group(1) for m in re.finditer(r"(?:^|[.!?]\s+)([A-Z][\w'-]*)", script)}
+    # "DALL-E", "GPT-4", "OpenAI": always names; "Tokyo": a name unless it just starts a sentence
+    names = [w for w in re.findall(r"\b[A-Z][\w'-]*[A-Z0-9-][\w'-]*\b|\b[A-Z][a-z]+\b", script)
+             if re.search(r"[A-Z0-9-]", w[1:]) or w not in sentence_starts]
+    return ", ".join(dict.fromkeys(names))[:limit]
+
+
 def transcribe_words(wav: Path, script_hint: str = "") -> list[dict]:
     # read at call time so the offline demo can use the small, already-cached model
     model = os.getenv("WHISPER_MODEL") or settings.whisper_model
-    segments, _ = _whisper(model).transcribe(
-        str(wav), word_timestamps=True, language=settings.language,
-        initial_prompt=script_hint[:800] or None,  # helps spelling of names/terms
-    )
-    # plain floats: numpy types can't be stored in the LangGraph checkpoint
-    words = [Word(w.word.strip(), round(float(w.start), 3), round(float(w.end), 3))
-             for s in segments for w in s.words if w.word.strip()]
+    _quiet_ctranslate2()
+    expected = len(script_hint.split())
+    words = _transcribe(model, wav, name_hint(script_hint))
+    if expected and len(words) < expected * 0.8:  # safety net: Whisper skipped part of the audio
+        log.info("captions cover %d of %d words; transcribing again without a hint", len(words), expected)
+        retry = _transcribe(model, wav, "")
+        words = retry if len(retry) > len(words) else words
     log.info("transcribed %d words", len(words))
     return [asdict(w) for w in words]
+
+
+def _transcribe(model: str, wav: Path, hint: str) -> list[Word]:
+    segments, _ = _whisper(model).transcribe(
+        str(wav), word_timestamps=True, language=settings.language, initial_prompt=hint or None,
+    )
+    # plain floats: numpy types can't be stored in the LangGraph checkpoint
+    words: list[Word] = []
+    for s in segments:
+        for w in s.words:
+            text = w.word.strip()
+            if not text:
+                continue
+            # Whisper starts a new word with a space; a piece without one ("-driving", "'s", "%")
+            # belongs to the previous word, else captions show "SELF -DRIVING"
+            if words and not w.word.startswith(" ") and text[0] in "-'’%.,!?;:":
+                words[-1] = Word(words[-1].text + text, words[-1].start, round(float(w.end), 3))
+                continue
+            words.append(Word(text, round(float(w.start), 3), round(float(w.end), 3)))
+    return words
 
 
 def group_words(words: list[dict], max_words: int = 3, max_gap: float = 0.5) -> list[list[dict]]:
@@ -128,14 +170,14 @@ def build_caption_track(words: list[dict], width: int, height: int, caption_y: f
             end = min(end, frames[i + 1][1])
         end = min(end, total)
         if start > t + 0.01:
-            lines += [f"file '{blank}'", f"duration {start - t:.3f}"]
+            lines += [f"file '{Path(blank).as_posix()}'", f"duration {start - t:.3f}"]
             t = start
         if end - t > 0.01:
-            lines += [f"file '{png}'", f"duration {end - t:.3f}"]
+            lines += [f"file '{Path(png).as_posix()}'", f"duration {end - t:.3f}"]
             t = end
     if total > t:
-        lines += [f"file '{blank}'", f"duration {total - t:.3f}"]
-    lines.append(f"file '{blank}'")  # concat demuxer ignores the last duration otherwise
+        lines += [f"file '{Path(blank).as_posix()}'", f"duration {total - t:.3f}"]
+    lines.append(f"file '{Path(blank).as_posix()}'")  # concat demuxer ignores the last duration otherwise
 
     track = out_dir / "captions.txt"
     track.write_text("\n".join(lines) + "\n")

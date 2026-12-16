@@ -49,7 +49,9 @@ class Settings:
     telegram_chat_id: str = field(default_factory=lambda: _env("TELEGRAM_CHAT_ID"))
 
     # Media
-    tts_provider: str = field(default_factory=lambda: _env("TTS_PROVIDER", "styletts2"))
+    tts_provider: str = field(default_factory=lambda: _env("TTS_PROVIDER", "kokoro"))
+    kokoro_voice: str = field(default_factory=lambda: _env("KOKORO_VOICE", "am_michael"))
+    kokoro_speed: float = field(default_factory=lambda: float(_env("KOKORO_SPEED", "1.05")))
     tts_url: str = field(default_factory=lambda: _env("TTS_URL", "http://127.0.0.1:8000"))
     tts_api_key: str = field(default_factory=lambda: _env("TTS_API_KEY"))
     tts_voice: str = field(default_factory=lambda: _env("TTS_VOICE", "my_voice"))

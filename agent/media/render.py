@@ -39,7 +39,7 @@ def make_scene(src: Path, seconds: float, width: int, height: int, out: Path) ->
 
 def build_master(scene_clips: list[Path], voice: Path, out: Path) -> Path:
     listing = out.with_suffix(".txt")
-    listing.write_text("".join(f"file '{p.resolve()}'\n" for p in scene_clips))
+    listing.write_text("".join(f"file '{p.resolve().as_posix()}'\n" for p in scene_clips))
     ffmpeg.run([
         "-f", "concat", "-safe", "0", "-i", listing, "-i", voice,
         "-map", "0:v", "-map", "1:a", "-c:v", "copy",

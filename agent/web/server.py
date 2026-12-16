@@ -129,11 +129,20 @@ def _pending() -> dict | None:
     return {"thread_id": thread, **payload} if payload else None
 
 
+def _voice_label() -> str:
+    from agent.media import tts
+
+    p = tts.provider()
+    if p == "kokoro":
+        return f"kokoro · {settings.kokoro_voice}" if tts.kokoro_ready() else "macOS (run setup-voice)"
+    return p
+
+
 def _config() -> dict:
     llm = settings.ollama_model if settings.llm_provider == "ollama" else settings.gemini_model
     return {
         "llm": f"{settings.llm_provider} · {llm}",
-        "voice": os.getenv("TTS_PROVIDER", settings.tts_provider),
+        "voice": _voice_label(),
         "telegram": bool(settings.telegram_token and settings.telegram_chat_id),
         "pexels": bool(settings.pexels_api_key),
         "youtube_trends": bool(settings.youtube_api_key),

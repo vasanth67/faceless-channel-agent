@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Faceless Channel Agent: setup guide and demo</title>
+<meta name="description" content="An AI agent that picks a niche from Reddit trends, gets your weekly approval, then writes, voices, captions and resizes faceless videos for YouTube, Instagram and Facebook. Free, runs on your laptop.">
+<meta property="og:title" content="Faceless Channel Agent">
+<meta property="og:description" content="Weekly approval, automatic videos, every platform size. $0, runs locally.">
+<meta property="og:image" content="/media/demo-long.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* Same tokens as the agent's own dashboard (agent/web/static/index.html). */
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f1f3f6; --border: #e3e6eb;
+    --text: #15181d; --muted: #5d6573; --faint: #8b93a1;
+    --accent: #4f46e5; --accent-soft: #eef0ff; --accent-text: #ffffff;
+    --ok: #0f8a5f; --ok-soft: #e6f6ef; --warn: #a16207; --warn-soft: #fdf4e3;
+    --hl: #ffd600; --code-bg: #12151b; --code-text: #e9ecf1;
+    --radius: 12px; --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
+    --sans: "IBM Plex Sans", -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    --caption: "Anton", Impact, "Arial Black", sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e1014; --surface: #161920; --surface-2: #1d212a; --border: #2a2f3a;
+      --text: #e9ecf1; --muted: #a2aab8; --faint: #737b89;
+      --accent: #8b85ff; --accent-soft: #24234a; --accent-text: #0e1014;
+      --ok: #4fd1a0; --ok-soft: #10291f; --warn: #f2c25b; --warn-soft: #2e2512;
+      --code-bg: #0a0c10; --shadow: none; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e1014; --surface: #161920; --surface-2: #1d212a; --border: #2a2f3a;
+    --text: #e9ecf1; --muted: #a2aab8; --faint: #737b89;
+    --accent: #8b85ff; --accent-soft: #24234a; --accent-text: #0e1014;
+    --ok: #4fd1a0; --ok-soft: #10291f; --warn: #f2c25b; --warn-soft: #2e2512;
+    --code-bg: #0a0c10; --shadow: none; color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.65 var(--sans); }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  a:hover { text-decoration-thickness: 2px; }
+  code { font-family: var(--mono); font-size: .88em; background: var(--surface-2); padding: 1px 6px; border-radius: 5px; }
+  .wrap { width: 100%; max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+  .muted { color: var(--muted); }
+  .skip { position: absolute; left: -999px; }
+  .skip:focus { left: 12px; top: 12px; z-index: 99; background: var(--surface); padding: 8px 12px; }
+
+  /* ---- top bar ---- */
+  .bar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent);
+         backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+  .bar .wrap { display: flex; align-items: center; gap: 12px; height: 60px; }
+  .brand { font-weight: 700; color: var(--text); text-decoration: none; letter-spacing: -.01em; margin-right: auto; display: flex; gap: 10px; align-items: center; }
+  .brand i { width: 26px; height: 26px; border-radius: 7px; background: var(--text); display: grid; place-items: center; }
+  .brand i::after { content: ""; width: 10px; height: 4px; background: var(--hl); border-radius: 1px; }
+  nav.links { display: none; gap: 2px; }
+  nav.links a { color: var(--muted); text-decoration: none; font-size: 14.5px; padding: 8px 10px; border-radius: 8px; }
+  nav.links a:hover { color: var(--text); background: var(--surface-2); }
+  .iconbtn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--border);
+             background: var(--surface); color: var(--text); cursor: pointer; font: inherit; }
+  .iconbtn:hover { border-color: var(--faint); }
+  details.menu { position: relative; }
+  details.menu summary { list-style: none; }
+  details.menu summary::-webkit-details-marker { display: none; }
+  details.menu .drop { position: absolute; right: 0; top: 52px; width: 220px; background: var(--surface); border: 1px solid var(--border);
+                       border-radius: 12px; padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,.18); display: grid; }
+  details.menu .drop a { padding: 12px; color: var(--text); text-decoration: none; border-radius: 8px; }
+  details.menu .drop a:hover { background: var(--surface-2); }
+
+  /* ---- hero ---- */
+  .hero { padding-top: 56px; padding-bottom: 40px; }
+  .eyebrow { font: 500 13px/1 var(--mono); color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+  .cap { font-family: var(--caption); font-weight: 400; text-transform: uppercase; letter-spacing: .01em; line-height: 1.02;
+         font-size: clamp(40px, 9.5vw, 88px); margin: 18px 0 20px; color: var(--text); }
+  .cap .hl { color: var(--hl); -webkit-text-stroke: 1px #15181d; paint-order: stroke fill; text-shadow: 3px 3px 0 #15181d; }
+  :root[data-theme="dark"] .cap .hl { text-shadow: none; -webkit-text-stroke: 0; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cap .hl { text-shadow: none; -webkit-text-stroke: 0; } }
+  .lede { font-size: 18px; color: var(--muted); max-width: 640px; margin: 0 0 28px; }
+  .lede b { color: var(--text); font-weight: 600; }
+  .cta { display: flex; flex-wrap: wrap; gap: 10px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px;
+         border-radius: 10px; font-weight: 600; text-decoration: none; border: 1px solid var(--border); color: var(--text); background: var(--surface); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .btn:hover { filter: brightness(1.06); }
+  .facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; margin-top: 40px; background: var(--border);
+           border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .facts div { background: var(--surface); padding: 16px; }
+  .facts b { display: block; font: 600 22px/1.2 var(--sans); letter-spacing: -.01em; }
+  .facts span { font-size: 13.5px; color: var(--muted); }
+
+  /* ---- sections ---- */
+  section { padding: 48px 0; border-top: 1px solid var(--border); }
+  h2 { font-size: clamp(26px, 4.5vw, 34px); letter-spacing: -.02em; line-height: 1.15; margin: 0 0 10px; }
+  h3 { font-size: 18px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); max-width: 680px; margin: 0 0 28px; }
+
+  /* demo */
+  .demo { display: grid; gap: 20px; }
+  .phone { width: min(300px, 78vw); margin: 0 auto; background: #000; border-radius: 30px; padding: 9px; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+  .phone video { width: 100%; aspect-ratio: 9/16; border-radius: 22px; display: block; background: #000; }
+  .wide video { width: 100%; aspect-ratio: 16/9; border-radius: var(--radius); display: block; background: #000; border: 1px solid var(--border); }
+  figure { margin: 0; }
+  figcaption { font-size: 14px; color: var(--muted); margin-top: 12px; text-align: center; }
+  figcaption b { color: var(--text); }
+
+  /* steps (how it works) */
+  ol.flow { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; counter-reset: s; }
+  ol.flow li { counter-increment: s; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+               padding: 18px 18px 18px 64px; position: relative; box-shadow: var(--shadow); }
+  ol.flow li::before { content: counter(s, decimal-leading-zero); position: absolute; left: 18px; top: 18px; font: 500 14px var(--mono); color: var(--accent); }
+  ol.flow li p { margin: 0; color: var(--muted); font-size: 15px; }
+  ol.flow .tag { font: 500 11.5px var(--mono); color: var(--muted); background: var(--surface-2); border-radius: 5px; padding: 2px 7px; margin-left: 6px; vertical-align: 2px; }
+  ol.flow .you { color: var(--warn); background: var(--warn-soft); }
+
+  /* tables */
+  .table { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+  .row { display: grid; gap: 4px 16px; padding: 16px; border-top: 1px solid var(--border); }
+  .row:first-child { border-top: 0; }
+  .row .what { font-weight: 600; }
+  .row .why { color: var(--muted); font-size: 15px; }
+  .row .link a { font-weight: 600; word-break: break-word; }
+  .row .meta { font: 13px var(--mono); color: var(--faint); }
+  .pill { font: 600 11px/1 var(--sans); letter-spacing: .04em; text-transform: uppercase; padding: 4px 8px; border-radius: 999px; vertical-align: 2px; margin-left: 6px; }
+  .pill.req { background: var(--accent-soft); color: var(--accent); }
+  .pill.opt { background: var(--surface-2); color: var(--muted); }
+  .pill.auto { background: var(--ok-soft); color: var(--ok); }
+
+  /* setup steps */
+  .steps { display: grid; gap: 28px; counter-reset: st; }
+  .steps > *, .step > *, .demo > * { min-width: 0; }  /* long commands scroll inside their box, not the page */
+  .step { display: grid; gap: 10px; }
+  .step h3 { display: flex; align-items: baseline; gap: 12px; }
+  .step h3::before { counter-increment: st; content: counter(st); flex: none; width: 30px; height: 30px; border-radius: 50%;
+                     background: var(--text); color: var(--bg); display: grid; place-items: center; font: 600 14px var(--mono); transform: translateY(-2px); }
+  .step p { margin: 0; color: var(--muted); }
+  pre { margin: 0; background: var(--code-bg); color: var(--code-text); border-radius: 10px; padding: 16px 56px 16px 16px; overflow-x: auto;
+        font: 14px/1.7 var(--mono); position: relative; }
+  pre .c { color: #8b93a1; }
+  .codebox { position: relative; }
+  .copy { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; border-radius: 8px; border: 1px solid #2a2f3a;
+          background: #1d212a; color: #e9ecf1; cursor: pointer; font: 500 12px var(--mono); }
+  .copy:hover { background: #2a2f3a; }
+  .copy.done { color: #4fd1a0; }
+  .note { border-left: 3px solid var(--warn); background: var(--warn-soft); padding: 12px 14px; border-radius: 0 8px 8px 0; font-size: 15px; }
+  .note.ok { border-color: var(--ok); background: var(--ok-soft); }
+  details.os { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  details.os summary { cursor: pointer; padding: 14px 16px; font-weight: 600; min-height: 44px; }
+  details.os > div { padding: 0 16px 16px; display: grid; gap: 10px; }
+
+  /* OS switcher: only the chosen system's commands show */
+  .ospick { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  .ospick button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 9px; background: transparent; color: var(--muted);
+                   font: 600 15px var(--sans); cursor: pointer; }
+  .ospick button:hover { color: var(--text); }
+  .ospick button[aria-selected="true"] { background: var(--accent); color: var(--accent-text); }
+  body[data-os="mac"] [data-os]:not([data-os="mac"]),
+  body[data-os="win"] [data-os]:not([data-os="win"]),
+  body[data-os="linux"] [data-os]:not([data-os="linux"]) { display: none; }
+  .step > div { display: grid; gap: 10px; min-width: 0; }
+  .step > div > * { min-width: 0; }
+  pre code { background: none; padding: 0; font-size: inherit; }
+
+  /* faq */
+  .faq details { border-top: 1px solid var(--border); }
+  .faq details:last-child { border-bottom: 1px solid var(--border); }
+  .faq summary { cursor: pointer; padding: 18px 0; font-weight: 600; font-size: 17px; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after { content: "+"; font: 400 22px/1 var(--mono); color: var(--muted); }
+  .faq details[open] summary::after { content: "−"; }
+  .faq .a { padding: 0 0 18px; color: var(--muted); max-width: 720px; }
+  .faq .a p { margin: 0 0 10px; }
+
+  footer { border-top: 1px solid var(--border); padding: 32px 0 48px; font-size: 13.5px; color: var(--muted); }
+  footer ul { padding-left: 18px; margin: 8px 0 0; }
+
+  /* reveal */
+  .rise { opacity: 0; transform: translateY(10px); transition: opacity .5s ease, transform .5s ease; }
+  .rise.in { opacity: 1; transform: none; }
+
+  @media (min-width: 640px) {
+    .facts { grid-template-columns: repeat(4, 1fr); }
+    .row { grid-template-columns: 1.1fr 1.6fr 1fr; align-items: start; }
+    .row .meta { grid-column: 2 / 4; }
+  }
+  @media (min-width: 900px) {
+    nav.links { display: flex; }
+    details.menu { display: none; }
+    .hero { padding-top: 88px; padding-bottom: 56px; }
+    section { padding: 72px 0; }
+    .demo { grid-template-columns: 320px 1fr; align-items: center; gap: 40px; }
+    ol.flow { grid-template-columns: repeat(5, 1fr); }
+    ol.flow li { padding: 52px 16px 18px; }
+    ol.flow li::before { left: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .rise { opacity: 1; transform: none; transition: none; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="#top"><i aria-hidden="true"></i>Faceless Channel Agent</a>
+    <nav class="links" aria-label="Sections">
+      <a href="#demo">Demo</a><a href="#how">How it works</a><a href="#install">Install</a>
+      <a href="#setup">Setup</a><a href="#keys">Free keys</a><a href="#faq">FAQ</a>
+    </nav>
+    <button class="iconbtn" id="theme" aria-label="Switch light / dark theme" title="Theme">◐</button>
+    <details class="menu">
+      <summary class="iconbtn" aria-label="Open menu">☰</summary>
+      <div class="drop">
+        <a href="#demo">Demo</a><a href="#how">How it works</a><a href="#install">What to install</a>
+        <a href="#setup">Setup steps</a><a href="#keys">Free API keys</a><a href="#faq">FAQ</a>
+      </div>
+    </details>
+  </div>
+</header>
+
+<main id="main">
+  <div class="hero wrap" id="top">
+    <div class="eyebrow">LangGraph · runs on your laptop · $0</div>
+    <h1 class="cap">An AI that runs your <span class="hl">faceless</span> channel</h1>
+    <p class="lede">It picks the niche from <b>Reddit trends</b>, proposes a week of topics and
+      <b>waits for your approval</b>. Then it writes each script, records the voice, captions it word by word,
+      finds matching visuals and cuts a version sized for <b>YouTube, Instagram and Facebook</b>.</p>
+    <div class="cta">
+      <a class="btn primary" href="#install">Set it up (about 20 min)</a>
+      <a class="btn" href="#demo">Watch the demo</a>
+    </div>
+    <div class="facts">
+      <div><b>$0</b><span>local AI, free APIs</span></div>
+      <div><b>1× a week</b><span>you approve niche + topics</span></div>
+      <div><b>~2 min</b><span>per finished video</span></div>
+      <div><b>3 sizes</b><span>9:16, 16:9, platform limits</span></div>
+    </div>
+  </div>
+
+  <section id="demo">
+    <div class="wrap">
+      <h2>Made by the agent, untouched</h2>
+      <p class="sub">Script, Kokoro voice, word-by-word captions, matching CC-licensed photos and resizing were all done
+        automatically. The same master becomes a 9:16 Short / Reel and a 16:9 YouTube video.</p>
+      <div class="demo">
+        <figure class="rise">
+          <div class="phone"><video src="/media/demo-short.mp4" poster="/media/demo-short.jpg" controls playsinline preload="none"></video></div>
+          <figcaption><b>9:16</b> · YouTube Shorts, Instagram Reels, Facebook Reels</figcaption>
+        </figure>
+        <figure class="wide rise">
+          <video src="/media/demo-long.mp4" poster="/media/demo-long.jpg" controls playsinline preload="none"></video>
+          <figcaption><b>16:9</b> · YouTube. Tall photos get a blurred fill, wide photos fill the frame.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <h2>How it works</h2>
+      <p class="sub">Two LangGraph graphs. The weekly one <b>pauses</b> for your decision (state saved in SQLite),
+        the daily one only produces what you approved.</p>
+      <ol class="flow">
+        <li class="rise"><h3>Research</h3><p>Scores each niche 0–100 from its subreddits' top posts, plus Google Trends.</p></li>
+        <li class="rise"><h3>Plan</h3><p>Auto picks the best niche (or your manual pick); a local LLM writes 7 topics.</p></li>
+        <li class="rise"><h3>Approve <span class="tag you">you</span></h3><p>Tick topics, request changes, switch niche or reject, in the dashboard or on Telegram.</p></li>
+        <li class="rise"><h3>Produce</h3><p>Script → Kokoro voice → Whisper word timings → matching photos or clips per scene.</p></li>
+        <li class="rise"><h3>Resize &amp; post</h3><p>FFmpeg cuts each platform's size, bitrate and length limit, then publishes.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>What to install</h2>
+      <p class="sub">Everything is free. You need a computer with <b>16 GB RAM</b> (8 GB works with a smaller model)
+        and about <b>8 GB of free disk</b>. Pick your system; the commands below follow it.</p>
+      <div class="ospick" role="tablist" aria-label="Your operating system">
+        <button role="tab" data-pick="mac">macOS</button>
+        <button role="tab" data-pick="win">Windows</button>
+        <button role="tab" data-pick="linux">Linux</button>
+      </div>
+      <div class="table rise">
+        <div class="row" data-os="mac"><div class="what">Homebrew <span class="pill req">macOS</span></div>
+          <div class="why">Package manager used to install the tools below in one line.</div>
+          <div class="link"><a href="https://brew.sh" target="_blank" rel="noopener">brew.sh</a></div></div>
+        <div class="row" data-os="win"><div class="what">winget <span class="pill req">Windows</span></div>
+          <div class="why">Windows' built-in package manager (Windows 10 21H1+ and 11). If <code>winget</code> isn't found, install "App Installer" from the Microsoft Store.</div>
+          <div class="link"><a href="https://learn.microsoft.com/windows/package-manager/winget/" target="_blank" rel="noopener">About winget</a></div></div>
+        <div class="row"><div class="what">Python 3.11 <span class="pill req">required</span></div>
+          <div class="why">Runs the agent (LangGraph, FastAPI dashboard, Whisper, Kokoro). 3.11 or 3.12; 3.13+ lacks some packages.</div>
+          <div class="link"><a href="https://www.python.org/downloads/" target="_blank" rel="noopener">python.org/downloads</a></div>
+          <div class="meta" data-os="mac">brew install python@3.11</div>
+          <div class="meta" data-os="win">winget install -e --id Python.Python.3.11</div>
+          <div class="meta" data-os="linux">sudo apt install python3 python3-venv</div></div>
+        <div class="row"><div class="what">Git <span class="pill req">required</span></div>
+          <div class="why">Downloads the project's code.</div>
+          <div class="link"><a href="https://git-scm.com/downloads" target="_blank" rel="noopener">git-scm.com/downloads</a></div>
+          <div class="meta" data-os="mac">brew install git</div>
+          <div class="meta" data-os="win">winget install -e --id Git.Git</div>
+          <div class="meta" data-os="linux">sudo apt install git</div></div>
+        <div class="row"><div class="what">FFmpeg <span class="pill req">required</span></div>
+          <div class="why">Video engine: joins scenes, overlays captions, resizes and encodes for every platform.</div>
+          <div class="link"><a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener">ffmpeg.org/download</a></div>
+          <div class="meta" data-os="mac">brew install ffmpeg</div>
+          <div class="meta" data-os="win">winget install -e --id Gyan.FFmpeg</div>
+          <div class="meta" data-os="linux">sudo apt install ffmpeg</div></div>
+        <div class="row"><div class="what">Ollama + qwen2.5:7b <span class="pill req">required</span></div>
+          <div class="why">Runs the AI that plans topics and writes scripts, locally and free. The model is a 4.7 GB download.</div>
+          <div class="link"><a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com/download</a> ·
+            <a href="https://ollama.com/library/qwen2.5" target="_blank" rel="noopener">model</a></div>
+          <div class="meta" data-os="mac">brew install ollama · ollama pull qwen2.5:7b</div>
+          <div class="meta" data-os="win">winget install -e --id Ollama.Ollama · ollama pull qwen2.5:7b</div>
+          <div class="meta" data-os="linux">curl -fsSL https://ollama.com/install.sh | sh · ollama pull qwen2.5:7b</div></div>
+        <div class="row" data-os="win"><div class="what">Visual C++ Runtime <span class="pill req">Windows</span></div>
+          <div class="why">Needed by the voice (onnxruntime) and captions (faster-whisper). Many PCs already have it.</div>
+          <div class="link"><a href="https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist" target="_blank" rel="noopener">Microsoft download</a></div>
+          <div class="meta">winget install -e --id Microsoft.VCRedist.2015+.x64</div></div>
+        <div class="row"><div class="what">Kokoro voice <span class="pill auto">one command</span></div>
+          <div class="why">Natural neural narrator, runs locally. Downloaded by the agent itself (~180 MB).</div>
+          <div class="link"><a href="https://github.com/thewh1teagle/kokoro-onnx" target="_blank" rel="noopener">kokoro-onnx</a></div>
+          <div class="meta">python -m agent.cli setup-voice</div></div>
+        <div class="row"><div class="what">Python packages <span class="pill auto">one command</span></div>
+          <div class="why">LangGraph, LangChain, faster-whisper, FastAPI, Pillow… installed from requirements.txt (~500 MB).</div>
+          <div class="link"><a href="https://langchain-ai.github.io/langgraph/" target="_blank" rel="noopener">LangGraph docs</a></div>
+          <div class="meta">pip install -r requirements.txt</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="setup">
+    <div class="wrap">
+      <h2>Setup, step by step</h2>
+      <p class="sub">About 20 minutes, mostly downloads.
+        <span data-os="mac">Copy each block into the <b>Terminal</b> app.</span>
+        <span data-os="win">Copy each block into <b>PowerShell</b> (Start menu → type "PowerShell"). No admin rights needed.</span>
+        <span data-os="linux">Copy each block into a terminal. Tested commands are for Ubuntu / Debian.</span></p>
+      <div class="ospick" role="tablist" aria-label="Your operating system">
+        <button role="tab" data-pick="mac">macOS</button>
+        <button role="tab" data-pick="win">Windows</button>
+        <button role="tab" data-pick="linux">Linux</button>
+      </div>
+      <div class="steps">
+        <div class="step rise">
+          <h3>Install the tools</h3>
+          <div data-os="mac">
+            <p>Install <a href="https://brew.sh" target="_blank" rel="noopener">Homebrew</a> first if you don't have it, then:</p>
+            <div class="codebox"><pre><code>brew install python@3.11 git ffmpeg ollama</code></pre></div>
+          </div>
+          <div data-os="win">
+            <p>One line per tool. Accept the prompts; it takes a few minutes.</p>
+            <div class="codebox"><pre><code>winget install -e --id Python.Python.3.11
+winget install -e --id Git.Git
+winget install -e --id Gyan.FFmpeg
+winget install -e --id Ollama.Ollama
+winget install -e --id Microsoft.VCRedist.2015+.x64</code></pre></div>
+            <p class="note"><b>Close PowerShell and open a new one</b> after this, so Windows finds the new commands.
+              If <code>winget</code> itself isn't found, install
+              <a href="https://apps.microsoft.com/detail/9nblggh4nns1" target="_blank" rel="noopener">App Installer</a>
+              from the Microsoft Store, or use the links in <a href="#install">What to install</a>.</p>
+          </div>
+          <div data-os="linux">
+            <div class="codebox"><pre><code>sudo apt update
+sudo apt install -y python3 python3-venv python3-pip git ffmpeg fonts-dejavu-core
+curl -fsSL https://ollama.com/install.sh | sh</code></pre></div>
+            <p>Check <code>python3 --version</code> says 3.11 or 3.12.</p>
+          </div>
+        </div>
+        <div class="step rise">
+          <h3>Get the code</h3>
+          <p>The repository is private: ask the owner to add your GitHub account, then:</p>
+          <div class="codebox"><pre><code>git clone https://github.com/vasanth67/faceless-channel-agent.git
+cd faceless-channel-agent</code></pre></div>
+        </div>
+        <div class="step rise">
+          <h3>Create the Python environment</h3>
+          <div data-os="mac"><div class="codebox"><pre><code>python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt</code></pre></div></div>
+          <div data-os="win">
+            <div class="codebox"><pre><code>py -3.11 -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt</code></pre></div>
+            <p class="note">If PowerShell says <i>running scripts is disabled on this system</i>, allow your own scripts once, then run the
+              activate line again:</p>
+            <div class="codebox"><pre><code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code></pre></div>
+          </div>
+          <div data-os="linux"><div class="codebox"><pre><code>python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt</code></pre></div></div>
+        </div>
+        <div class="step rise">
+          <h3>Start the local AI and download the model</h3>
+          <p data-os="mac">Leave <code>ollama serve</code> running in its own Terminal tab (or open the Ollama app instead).</p>
+          <div data-os="mac" class="codebox"><pre><code>ollama serve</code></pre></div>
+          <p data-os="win">Ollama starts by itself after install (llama icon by the clock). If it isn't there, open "Ollama" from the Start menu. Then:</p>
+          <p data-os="linux">The install script starts Ollama as a background service. Then:</p>
+          <div class="codebox"><pre><code>ollama pull qwen2.5:7b</code></pre></div>
+        </div>
+        <div class="step rise">
+          <h3>Download the voice</h3>
+          <p data-os="win">Required on Windows and Linux: the macOS backup voice doesn't exist there.</p>
+          <p data-os="linux">Required on Windows and Linux: the macOS backup voice doesn't exist there.</p>
+          <div class="codebox"><pre><code>python -m agent.cli setup-voice</code></pre></div>
+        </div>
+        <div class="step rise">
+          <h3>Create your settings file</h3>
+          <p>Works as is. Add any of the <a href="#keys">free keys</a> later to unlock more.</p>
+          <div data-os="mac" class="codebox"><pre><code>cp .env.example .env</code></pre></div>
+          <div data-os="win" class="codebox"><pre><code>Copy-Item .env.example .env</code></pre></div>
+          <div data-os="linux" class="codebox"><pre><code>cp .env.example .env</code></pre></div>
+        </div>
+        <div class="step rise">
+          <h3>Render a test video</h3>
+          <p>Needs no keys. Output lands in <code>data/work/topic_&lt;id&gt;/out/</code>.</p>
+          <div class="codebox"><pre><code>python -m agent.cli demo</code></pre></div>
+        </div>
+        <div class="step rise">
+          <h3>Open the dashboard</h3>
+          <p>Then go to <a href="http://127.0.0.1:8080" target="_blank" rel="noopener">http://127.0.0.1:8080</a>:
+            pick Auto or Manual niche, generate the plan, approve topics, produce videos.</p>
+          <div class="codebox"><pre><code>python -m agent.cli web</code></pre></div>
+        </div>
+        <div class="step rise">
+          <h3>Check everything works</h3>
+          <p>27 offline tests: approval flow, niche scoring, publishers, script, captions, photos, voice.</p>
+          <div class="codebox"><pre><code>pytest</code></pre></div>
+        </div>
+        <p class="note" data-os="mac">Every new Terminal tab: run <code>cd faceless-channel-agent</code> and
+          <code>source .venv/bin/activate</code> first. Most "command not found" errors come from skipping this.</p>
+        <p class="note" data-os="win">Every new PowerShell window: run <code>cd faceless-channel-agent</code> and
+          <code>.venv\Scripts\Activate.ps1</code> first. You'll see <code>(.venv)</code> at the start of the line when it's active.</p>
+        <p class="note" data-os="linux">Every new terminal: run <code>cd faceless-channel-agent</code> and
+          <code>source .venv/bin/activate</code> first.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="keys">
+    <div class="wrap">
+      <h2>Free API keys (optional)</h2>
+      <p class="sub">None are required to run it. Each one unlocks a feature. Paste them into <code>.env</code>.</p>
+      <div class="table rise">
+        <div class="row"><div class="what">Reddit app</div>
+          <div class="why">Lets Auto mode score niches from Reddit trends. Create an app of type "script".</div>
+          <div class="link"><a href="https://www.reddit.com/prefs/apps" target="_blank" rel="noopener">reddit.com/prefs/apps</a></div>
+          <div class="meta">REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET</div></div>
+        <div class="row"><div class="what">Pexels</div>
+          <div class="why">Real stock <b>video</b> clips instead of photos. Biggest visual upgrade.</div>
+          <div class="link"><a href="https://www.pexels.com/api/" target="_blank" rel="noopener">pexels.com/api</a></div>
+          <div class="meta">PEXELS_API_KEY</div></div>
+        <div class="row"><div class="what">Google Gemini</div>
+          <div class="why">Better scripts than the 7B local model, on the free tier. Set LLM_PROVIDER=gemini.</div>
+          <div class="link"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></div>
+          <div class="meta">GOOGLE_API_KEY</div></div>
+        <div class="row"><div class="what">YouTube Data API</div>
+          <div class="why">Trending videos as a signal, and uploading. Enable the API, create a key and an OAuth desktop client.</div>
+          <div class="link"><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud console</a></div>
+          <div class="meta">YOUTUBE_API_KEY · python -m agent.cli youtube-auth</div></div>
+        <div class="row"><div class="what">Telegram bot</div>
+          <div class="why">Approve the weekly plan from your phone. Create a bot with BotFather.</div>
+          <div class="link"><a href="https://t.me/BotFather" target="_blank" rel="noopener">t.me/BotFather</a></div>
+          <div class="meta">TELEGRAM_BOT_TOKEN · python -m agent.cli telegram-chat-id</div></div>
+        <div class="row"><div class="what">Meta (Instagram + Facebook)</div>
+          <div class="why">Posting Reels. Needs a Facebook Page linked to an Instagram professional account.</div>
+          <div class="link"><a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com</a></div>
+          <div class="meta">META_APP_ID, META_APP_SECRET · python -m agent.cli meta-setup</div></div>
+      </div>
+      <p class="note ok" style="margin-top:16px">Photos need no key: they come from
+        <a href="https://openverse.org" target="_blank" rel="noopener">Openverse</a> and
+        <a href="https://commons.wikimedia.org" target="_blank" rel="noopener">Wikimedia Commons</a>, CC0 / CC BY / CC BY-SA only,
+        and credits are added to every video's description.</p>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap faq">
+      <h2>FAQ</h2>
+      <details><summary>Why is this site on Vercel but the agent runs on my laptop?</summary>
+        <div class="a"><p>The agent needs a local AI model (4.7 GB), FFmpeg, a voice model and about 500 MB of Python packages,
+          and each video takes about 2 minutes to make. Vercel functions are limited to 250 MB, have no FFmpeg or Ollama and
+          stop after a few minutes, and they can't keep files between requests.</p>
+          <p>Running locally is also what keeps it at $0: no GPU server, no per-minute bill. This site is the guide and demo;
+          the dashboard runs at 127.0.0.1:8080 on your machine.</p></div></details>
+      <details><summary>Does it really cost nothing?</summary>
+        <div class="a"><p>Yes. Ollama, Kokoro, Whisper and FFmpeg run locally; trends, photos and posting use free APIs.
+          Your only cost is electricity and disk space.</p></div></details>
+      <details><summary>How long does a video take?</summary>
+        <div class="a"><p>On an M4 MacBook Air: about 40 s for the weekly plan and 1.5–2 min per 45–55 s Short
+          (script ~20 s, voice ~10 s, captions ~15 s, photos ~20 s, three platform renders ~30 s).</p></div></details>
+      <details><summary>Will it post without asking me?</summary>
+        <div class="a"><p>No. Nothing is produced until you approve the week's plan. The dashboard's Produce button
+          renders without posting, and uploads are marked as AI-generated (YouTube's synthetic media flag,
+          Facebook's is_ai_generated).</p></div></details>
+      <details><summary>Can I use my own voice?</summary>
+        <div class="a"><p>Yes. <code>services/styletts2_local_api.py</code> runs StyleTTS2 from the ElevenLabs-Clone
+          project with a reference recording. Set <code>TTS_PROVIDER=styletts2</code>. Only clone a voice you own.</p></div></details>
+      <details><summary>What are the known limits?</summary>
+        <div class="a"><p>Photo matching uses words and tags, not vision, so people / news / old photos are filtered by keywords;
+          a face detector is next on the list. The 7B local model writes plain scripts; Gemini's free tier writes better ones.
+          Without Reddit keys, Auto mode keeps the current niche.</p></div></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Built with LangGraph, Ollama, Kokoro, faster-whisper, FFmpeg and FastAPI.</p>
+    <p><b>Photos in the demo videos</b> (via Openverse / Wikimedia Commons):</p>
+    <ul>
+      <li><a href="https://www.flickr.com/photos/47445767@N05/16141571341" target="_blank" rel="noopener">"Octopus vulgaris (common octopus) (San Salvador Island, Bahamas) 2"</a> by James St. John, CC BY 2.0</li>
+      <li><a href="https://www.flickr.com/photos/71856730@N04/51344812938" target="_blank" rel="noopener">"Ka'a'awa and Kaneohe Bay"</a> by Eric Tessmer, CC BY 2.0</li>
+      <li><a href="https://www.flickr.com/photos/10485077@N06/51535044853" target="_blank" rel="noopener">"Deep Sea Diver IV"</a> by edenpictures, CC BY 2.0</li>
+      <li><a href="https://www.flickr.com/photos/20462444@N00/294986921" target="_blank" rel="noopener">"unreal blue water"</a> by cyanocorax, CC BY-SA 2.0</li>
+      <li><a href="https://www.flickr.com/photos/9297241@N02/52506638148" target="_blank" rel="noopener">"Atlantic Ocean Waves at Sunrise"</a> by aparlette, CC BY 2.0</li>
+      <li><a href="https://commons.wikimedia.org/wiki/File:Waves_of_Luputhana_11.jpg" target="_blank" rel="noopener">"Waves of Luputhana 11"</a> by Thomas Fuhrmann, CC BY-SA 4.0</li>
+    </ul>
+  </div>
+</footer>
+
+<script>
+  // OS switcher: guess from the browser, remember the choice
+  const guess = /Windows/i.test(navigator.userAgent) ? "win" : /Mac/i.test(navigator.userAgent) ? "mac"
+              : /Linux|X11/i.test(navigator.userAgent) ? "linux" : "mac";
+  function pickOS(os) {
+    document.body.dataset.os = os;
+    document.querySelectorAll("[data-pick]").forEach(b => b.setAttribute("aria-selected", b.dataset.pick === os));
+  }
+  pickOS(localStorage.getItem("os") || guess);
+  document.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", () => {
+    localStorage.setItem("os", b.dataset.pick); pickOS(b.dataset.pick);
+  }));
+
+  // copy buttons on every code block
+  document.querySelectorAll(".codebox").forEach(box => {
+    const b = document.createElement("button");
+    b.className = "copy"; b.type = "button"; b.textContent = "Copy"; b.setAttribute("aria-label", "Copy command");
+    b.addEventListener("click", async () => {
+      const text = box.querySelector("code").innerText.trim();
+      try { await navigator.clipboard.writeText(text); } catch {
+        const r = document.createRange(); r.selectNodeContents(box.querySelector("code"));
+        const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("copy"); s.removeAllRanges();
+      }
+      b.textContent = "✓"; b.classList.add("done");
+      setTimeout(() => { b.textContent = "Copy"; b.classList.remove("done"); }, 1500);
+    });
+    box.appendChild(b);
+  });
+
+  // theme toggle (system default, remembered once chosen)
+  const root = document.documentElement, saved = localStorage.getItem("theme");
+  if (saved) root.dataset.theme = saved;
+  document.getElementById("theme").addEventListener("click", () => {
+    const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    root.dataset.theme = dark ? "light" : "dark"; localStorage.setItem("theme", root.dataset.theme);
+  });
+
+  // close the mobile menu after choosing a section
+  document.querySelectorAll("details.menu a").forEach(a => a.addEventListener("click", () => a.closest("details").open = false));
+
+  // gentle reveal on scroll
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }),
+                                      { rootMargin: "0px 0px -8% 0px" });
+  document.querySelectorAll(".rise").forEach(el => io.observe(el));
+</script>
+</body>
+</html>

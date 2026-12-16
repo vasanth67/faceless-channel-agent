@@ -73,10 +73,17 @@ This week's niche: {niche}
 Write {count} video topics for this niche.
 
 Rules:
-- Base topics on what people are discussing in the Reddit posts below (the strongest signal),
-  then the other trend signals. Cite the post or signal in trend_evidence.
-- Each video must give real value: explain, compare, teach or reveal something
+- Every topic must clearly belong to "{niche}". A viewer who subscribed for {niche} must want it.
+- Use the Reddit posts below as your main inspiration and cite the post in trend_evidence.
+- The general trend signals are mostly UNRELATED news. Use one ONLY if it is genuinely about
+  {niche}. Never bend an unrelated headline (a celebrity, a country, a film, a market report)
+  into the niche. If none fit, write evergreen topics people in this niche keep searching for,
+  and set trend_evidence to "evergreen".
+- Each video must give real value: explain, compare, teach or reveal something specific
   (YouTube demonetizes mass-produced, repetitive content). Do not copy a post; build on it.
+- hook: one spoken sentence, at most 15 words, starting with the most surprising concrete fact
+  or question. Never start with "Discover", "Learn", "Explore", "In this video" or "Did you know".
+- title: specific and curiosity-driven, no colons, no "What You Need to Know".
 - Nothing that needs a real person on camera, no medical/financial advice framed as personal advice,
   no misleading claims, nothing about private individuals.
 - Default format is "{default_format}".
@@ -85,7 +92,7 @@ Rules:
 Top Reddit posts this week in the niche's subreddits (subreddit | title | upvotes | comments):
 {reddit}
 
-Other trend signals (source | title | extra):
+General trend signals, mostly unrelated (source | title | extra):
 {signals}
 """
 

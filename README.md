@@ -5,11 +5,12 @@
 
 Every Sunday it reads the trends, picks a niche and 7 topics, and pings me on Telegram.
 Once I say yes, it writes the scripts, records the voice, adds captions word by word, finds
-B-roll, and cuts a separate version for every platform, each at the right size, aspect ratio,
+a matching photo or clip for every scene, and cuts a separate version for every platform, each at the right size, aspect ratio,
 bitrate and length limit.
 
-Everything runs locally or on free tiers: **LangGraph, Ollama, StyleTTS2** (from
-ElevenLabs-Clone), **faster-whisper, Pexels, FFmpeg and Telegram**. No subscriptions, no
+Everything runs locally or on free tiers: **LangGraph, Ollama, Kokoro** (neural voice;
+StyleTTS2 from ElevenLabs-Clone for a cloned voice), **faster-whisper, Openverse / Pexels,
+FFmpeg and Telegram**. No subscriptions, no
 cloud bill. Turns out you don't need a big budget. You need a big brain and a lot of free tiers.
 
 ## Architecture
@@ -64,9 +65,9 @@ and says so; manual mode works fully.
 ```mermaid
 flowchart LR
     C[(calendar<br/>due topic)] --> W[write_script<br/>LLM → scenes]
-    W --> V[voiceover<br/>StyleTTS2]
+    W --> V[voiceover<br/>Kokoro, local]
     V --> CA[captions<br/>faster-whisper word timestamps]
-    CA --> VI[visuals<br/>Pexels B-roll per scene]
+    CA --> VI[visuals<br/>matching photo or clip<br/>per scene]
     VI --> M[master render<br/>FFmpeg, -14 LUFS]
     M --> R[per-platform renders<br/>platforms.yaml]
     R --> YT[YouTube Shorts / YouTube]
@@ -101,7 +102,10 @@ YAML entry, not code.
 |---|---|
 | **LangGraph** for orchestration (LangChain only for model wrappers) | Weekly approval means pausing for hours or days. LangGraph's `interrupt()` + a persistent checkpointer pauses the graph mid-run and resumes it exactly there with `Command(resume=...)`. Plain LangChain chains can't wait for a human. |
 | **No Rust** | The heavy work (video encoding) is already done by FFmpeg (C). Rust would add a second language and build step without making anything faster. |
-| **$0 stack** | Ollama (local LLM, Gemini free tier as fallback), StyleTTS2 (local TTS), faster-whisper (local), Pexels / YouTube / Google Trends free APIs, SQLite, Telegram. |
+| **$0 stack** | Ollama (local LLM, Gemini free tier as fallback), Kokoro (local neural voice), faster-whisper (local), Openverse / Pexels / YouTube / Google Trends free APIs, SQLite, Telegram. |
+| **Kokoro as the default voice** | 82M-parameter open model (Apache-2.0): natural narration, ~4x faster than real time on a laptop CPU, no server to run. StyleTTS2 stays available for a cloned voice. |
+| **Photos ranked by topic, not just keywords** | Search engines match words: "octopus" returns a fungus, "ocean reef" a golf club. Results are re-ranked by their tags against the video's topic, and people / stamps / drawings are skipped (a faceless channel shouldn't show random people). |
+| **Wide photos shown sharp over a blurred fill** | Cropping a 1024 px landscape photo to 9:16 blows it up 3x and goes soft; full width over a blurred copy stays sharp. Tall photos fill the frame with a slow pan + zoom. |
 | **SQLite** instead of Postgres | One file, no server. Holds both the LangGraph checkpoints and the content calendar. |
 | **Telegram** for approvals | Free, works from a phone, inline buttons, and long polling needs no public URL. Only the owner's chat id is obeyed. |
 | **Niche scored from Reddit, not chosen by the LLM** | The score is a transparent formula you can check and explain; the LLM only writes topics *inside* the chosen niche, using that niche's real Reddit posts as evidence. |
@@ -128,8 +132,11 @@ Runs offline, without API keys:
   (container → upload → poll status → publish), upload headers, error messages, and the
   one-time token setup.
 - **Web API:** plan → approve a subset → calendar over HTTP, input validation, one-job-at-a-time lock.
-- **Rendering:** `python -m agent.cli demo` renders a real video end to end with the macOS voice
-  and placeholder visuals.
+- **Script + visuals + voice:** stored topics format into the script prompt (regression), short
+  drafts get expanded, footage searches are shortened, photo ranking drops fungi / golf clubs /
+  stamps / people, dead photo links are skipped, both photo layouts render at the exact size,
+  and the voice falls back to macOS when Kokoro isn't set up.
+- **Rendering:** `python -m agent.cli demo` renders a real video end to end.
 
 ## Layout
 
@@ -142,7 +149,7 @@ Runs offline, without API keys:
 | `config/niches.yaml` | Niches, their subreddits, default mode, switch margin |
 | `agent/trends.py` | YouTube trending, Google Trends RSS, Reddit API (all free) |
 | `agent/production_graph.py` | Daily LangGraph: script → TTS → captions → visuals → render → publish. Resumes from the failed step |
-| `agent/media/` | TTS client, word-timed captions (Pillow PNG overlay), Pexels B-roll, FFmpeg rendering |
+| `agent/media/` | Voice (Kokoro / StyleTTS2 / macOS), word-timed captions (Pillow PNG overlay), scene footage (Pexels / Openverse / Commons), FFmpeg rendering |
 | `config/platforms.yaml` | Size, aspect, crop/blur-pad, caption position and length limit per platform |
 | `agent/publish/` | YouTube, Instagram Reels and Facebook Page Reels uploaders (`meta.py` = shared Meta setup) |
 | `services/styletts2_local_api.py` | AWS-free replacement for ElevenLabs-Clone's StyleTTS2 API |
@@ -159,9 +166,10 @@ cp .env.example .env            # fill in what you have; everything is free
 brew install ffmpeg ollama
 ollama serve &                  # or open the Ollama app
 ollama pull qwen2.5:7b
+python -m agent.cli setup-voice # natural voice, one-time ~180 MB download
 ```
 
-Try it with no keys at all, using the macOS voice and placeholder visuals:
+Try it with no keys at all (Kokoro voice + free Openverse photos):
 
 ```bash
 python -m agent.cli demo                 # vertical short → youtube_shorts, instagram_reels, facebook_reels
@@ -182,10 +190,25 @@ version side by side (phone frames for 9:16, wide frame for 16:9). A live activi
 each pipeline step. Long steps run in the background, one at a time. The **Render demo**
 button works with no LLM or API keys.
 
-### Real voice (StyleTTS2)
+### Voice
 
-Follow the steps at the top of `services/styletts2_local_api.py`, run it on port 8000 and
-set `TTS_PROVIDER=styletts2` in `.env`. Use **your own** recorded voice as the reference.
+The default is **Kokoro**, a free neural voice that runs locally. `setup-voice` downloads it once.
+Pick the narrator with `KOKORO_VOICE` in `.env` (`am_michael`, `am_adam`, `af_heart`,
+`af_bella`, `bm_george`, `bf_emma`, ...) and the pace with `KOKORO_SPEED`. If it isn't set up,
+the macOS voice is used and the log says so.
+
+For **your own cloned voice**, follow the steps at the top of `services/styletts2_local_api.py`,
+run it on port 8000 and set `TTS_PROVIDER=styletts2`. Use only a voice you own.
+
+### Backgrounds
+
+Each scene gets its own footage, matched to what the narration says:
+
+1. **Pexels video** if `PEXELS_API_KEY` is set (free key at pexels.com/api; best quality).
+2. Otherwise a **free photo** from Openverse (Flickr, Wikimedia, museums), else Wikimedia
+   Commons, with slow motion. Only CC0, public domain, CC BY and CC BY-SA are used (they allow
+   commercial use and edits); the credits are added to the video description automatically.
+3. A gradient, only if nothing is found, so a video is never blocked.
 
 ### Telegram approvals
 
@@ -223,6 +246,7 @@ python -m agent.cli niche [--auto | --manual NAME] [--scores]   # niche mode + R
 python -m agent.cli bot                      # Telegram listener
 python -m agent.cli produce [--no-publish]   # videos due today
 python -m agent.cli status                   # calendar
+python -m agent.cli setup-voice              # download the Kokoro voice once
 pytest                                       # offline tests: approval flow + Meta publishers
 ```
 
@@ -253,4 +277,19 @@ The Mac must be awake for these to run. For 24/7, use an Oracle Cloud Always Fre
 
 - Publishers are implemented and tested against fake APIs. Posting publicly needs each
   platform's app review (Google API audit, Meta App Review).
-- Next: pull view counts back into niche scoring (feedback loop), background music.
+- **Measured on a laptop (M4, 16 GB, local model):** weekly plan ~40 s; one 45-55 s Short
+  ~100-130 s end to end (script ~20 s, voice ~10 s, captions ~15 s, photos ~20 s, 3 renders ~30 s).
+
+**Known limitations** (found in live end-to-end runs):
+
+- Photo matching uses words and tags, not vision. Unsafe photos (people, news, war, old
+  archives, stamps, charts) are filtered by keywords, which catches most but not all.
+- A 7B local model writes plain, sometimes generic scripts; a bigger model (or Gemini's free
+  tier, `LLM_PROVIDER=gemini`) writes better ones.
+- Without Reddit keys, niche choice falls back to the current niche.
+
+**Next:**
+- Face / person detection on photos (OpenCV, local) before using them.
+- Show the script for review in the dashboard before rendering; regenerate a single scene.
+- Background music (free library) ducked under the voice.
+- Pull view counts back into niche scoring (feedback loop).

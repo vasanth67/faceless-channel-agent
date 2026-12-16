@@ -51,6 +51,9 @@ def run_demo(fmt: str = "short") -> dict:
         **DEMO_TOPIC, "publish_on": date.today().isoformat(), "format": fmt}])
     script = VideoScript(**DEMO_SCRIPT)
     # macOS voice + tiny Whisper model: no servers, quick first run (75 MB model download)
-    with _env(TTS_PROVIDER="say", WHISPER_MODEL="tiny.en"):
+    from agent.media import tts
+
+    # natural Kokoro voice once it's set up, otherwise the built-in macOS voice
+    with _env(TTS_PROVIDER="kokoro" if tts.kokoro_ready() else "say", WHISPER_MODEL="tiny.en"):
         state = produce(store.get_topic(ids[0]), publish=False, script_writer=lambda topic: script)
     return {"topic_id": ids[0], "outputs": state["outputs"]}

@@ -37,6 +37,14 @@ def cmd_niche(args):
                   f"{round(100 * r['fresh_share']):>3}% fresh  {', '.join('r/' + s for s in r['subreddits'])}")
 
 
+def cmd_setup_voice(args):
+    from agent.media import tts
+
+    d = tts.setup_kokoro()
+    print(f"Kokoro voice files are in {d}")
+    print("Test it: python -m agent.cli demo   (or set KOKORO_VOICE in .env to change the voice)")
+
+
 def cmd_approve(args):
     from agent.planning_graph import resume_week
     from agent.telegram_bot import default_notifier
@@ -129,7 +137,9 @@ def cmd_web(args):
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    for noisy in ("httpx", "httpx2", "huggingface_hub", "faster_whisper"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+    logging.getLogger("phonemizer").setLevel(logging.ERROR)  # harmless "words count mismatch" on every run
     p = argparse.ArgumentParser(prog="agent")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -137,6 +147,9 @@ def main():
     pl.add_argument("--mode", choices=["auto", "manual"], help="override the saved niche mode for this run")
     pl.add_argument("--niche", help="use this niche for this run (implies manual)")
     pl.set_defaults(fn=cmd_plan)
+
+    sub.add_parser("setup-voice", help="download the free Kokoro neural voice once (~180 MB)").set_defaults(
+        fn=cmd_setup_voice)
 
     ni = sub.add_parser("niche", help="show or set the niche mode; --scores to score niches from Reddit")
     ni.add_argument("--auto", action="store_true", help="let the agent pick the niche from Reddit trends")
